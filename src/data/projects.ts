@@ -268,6 +268,101 @@ export const projects: Project[] = [
     ],
     live: 'https://263hitradio.pages.dev',
   },
+  {
+    slug: 'agri-cart',
+    repo: 'AGRi-Cart',
+    name: 'AgriCart',
+    client: 'Agricultural produce & farming',
+    category: 'E-commerce',
+    year: 2025,
+    stack: ['HTML', 'CSS', 'JavaScript'],
+    summary:
+      'An agricultural produce marketplace connecting farm suppliers and retail customers with cart and ordering flows.',
+    detail:
+      'Provides tailored portals for guest shoppers, registered customers and business accounts, complete with fruit and vegetable catalogs, order management and organic botanical UI styling.',
+    highlights: [
+      'Customer, guest and business role portals',
+      'Cart checkout and product catalog',
+      'Interactive nature-inspired design system',
+    ],
+    live: 'https://agri-cart.pages.dev',
+  },
+  {
+    slug: 'one-love-finale',
+    repo: 'onelovefinale',
+    name: 'One Love Radio',
+    client: 'Online radio broadcast & media',
+    category: 'Media',
+    year: 2025,
+    stack: ['HTML', 'CSS', 'JavaScript'],
+    summary:
+      'A global community radio station platform with live streaming, DJ profiles, request line and event galleries.',
+    detail:
+      'A vibrant community media portal featuring 24/7 online broadcasting, presenter rosters, interactive shout-outs, fan galleries and responsive mobile audio playback.',
+    highlights: [
+      'Live online radio streaming player',
+      'DJ schedules and presenter profiles',
+      'Event registration and interactive listener community',
+    ],
+    live: 'https://one-love-finale.pages.dev',
+  },
+  {
+    slug: 'ama-nice-clothing',
+    repo: 'Amanice-clothing1212',
+    name: 'Ama-Nice Clothing',
+    client: 'Fashion & streetwear retail',
+    category: 'E-commerce',
+    year: 2026,
+    stack: ['HTML', 'CSS', 'JavaScript'],
+    summary:
+      'A curated thrift and streetwear retail storefront with catalog filtering, product showcases and cart management.',
+    detail:
+      'Features dedicated collections for sneakers, kids apparel and seasonal clothing packs with responsive product card layouts, administrative catalog guides and local storage checkout flows.',
+    highlights: [
+      'Catalog navigation and category filtering',
+      'Sneakers and kids pack dedicated pages',
+      'PWA manifest and responsive mobile styling',
+    ],
+    live: 'https://amanice-clothing1212.pages.dev',
+  },
+  {
+    slug: 'odyssey-4x4',
+    repo: 'Odessy4x4',
+    name: 'Odyssey 4x4',
+    client: 'Off-road vehicle accessories',
+    category: 'E-commerce',
+    year: 2025,
+    stack: ['HTML', 'CSS', 'JavaScript'],
+    summary:
+      'A heavy-duty 4x4 and overland vehicle accessories brand with product catalogs, vehicle matching and quote flows.',
+    detail:
+      'Engineered for off-road enthusiasts with interactive vehicle selection (Ford, Toyota, Nissan, Isuzu), bumper & slider category breakdowns, technical product specs and overland branding.',
+    highlights: [
+      'Vehicle model matching and accessory filtering',
+      'Heavy-duty 4x4 equipment catalog',
+      'Community showcase and quote request paths',
+    ],
+    live: 'https://odessy4x4.pages.dev',
+  },
+  {
+    slug: 'spa-mobile',
+    repo: 'SPAMOBILE',
+    name: 'Spa Mobile',
+    client: 'Mobile wellness & beauty',
+    category: 'Service',
+    year: 2025,
+    stack: ['HTML', 'CSS', 'JavaScript'],
+    summary:
+      'An on-demand mobile spa and wellness booking service with treatments, packages and instant scheduling.',
+    detail:
+      'Dark luxury visual theme with treatment menus, pricing tiers, therapist booking inquiries and mobile-first responsive layout.',
+    highlights: [
+      'Treatment packages & pricing tiers',
+      'Direct appointment scheduling inquiry',
+      'Dark luxury aesthetic on mobile',
+    ],
+    live: 'https://spamobile.pages.dev',
+  },
 ]
 
 export const categories: Category[] = Array.from(
