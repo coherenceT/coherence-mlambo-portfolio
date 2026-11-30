@@ -211,6 +211,63 @@ export const projects: Project[] = [
     highlights: ['Menu highlights', 'Direct order action', 'Photo-led layout'],
     live: 'https://smoke-boys.pages.dev',
   },
+  {
+    slug: 'isimbi-structures',
+    repo: 'Isimbi-structures',
+    name: 'InSimbi Structures',
+    client: 'Construction & civil engineering',
+    category: 'Service',
+    year: 2026,
+    stack: ['HTML', 'CSS', 'JavaScript'],
+    summary:
+      'A premium construction and civil engineering brand site with portfolio showcases and quote requests.',
+    detail:
+      'Designed with bold industrial typography and rich imagery to highlight residential, commercial and industrial construction projects, paired with streamlined client conversion.',
+    highlights: [
+      'Residential & commercial project portfolio',
+      'Interactive quote request journey',
+      'Custom typography and responsive layout',
+    ],
+    live: 'https://isimbi-structures.pages.dev',
+  },
+  {
+    slug: 'yes-4-youth',
+    repo: 'yes4youthpublic',
+    name: 'Yes 4 Youth',
+    client: 'Youth empowerment NGO',
+    category: 'Community',
+    year: 2025,
+    stack: ['HTML', 'CSS', 'JavaScript'],
+    summary:
+      'A youth empowerment platform with program showcases, community news, event calendar and an automated chatbot.',
+    detail:
+      'Features dynamic program galleries, an interactive slideshow, multi-tier navigation and a client-side assistant to guide young people toward development opportunities.',
+    highlights: [
+      'Program directories and application guides',
+      'Built-in interactive assistant widget',
+      'Event schedule and community updates',
+    ],
+    live: 'https://yes-4-youth.pages.dev',
+  },
+  {
+    slug: '263hitradio',
+    repo: '263HITRADIO',
+    name: '263 Hit Radio',
+    client: 'Online radio & entertainment',
+    category: 'Media',
+    year: 2025,
+    stack: ['HTML', 'CSS', 'JavaScript'],
+    summary:
+      'An online radio broadcast platform with live audio streaming, DJ schedules, top hits charting and song submissions.',
+    detail:
+      'A full-featured digital radio experience featuring continuous stream playback, day-by-day broadcast schedules, fan photo galleries and community listener engagement.',
+    highlights: [
+      'Live radio streaming with audio controls',
+      'Day-by-day DJ show roster',
+      'Top 10 music voting and song submissions',
+    ],
+    live: 'https://263hitradio.pages.dev',
+  },
 ]
 
 export const categories: Category[] = Array.from(
