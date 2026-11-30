@@ -79,7 +79,11 @@ export async function discoverJobs(db, env) {
   if (previous) return { limited: true, inserted: 0, message: 'Discovery has already run today. Try again tomorrow.' }
 
   const runId = crypto.randomUUID()
-  await db.prepare("INSERT INTO recruitment_source_runs (id, run_date, status) VALUES (?, ?, 'running')").bind(runId, today).run()
+  try {
+    await db.prepare("INSERT INTO recruitment_source_runs (id, run_date, status) VALUES (?, ?, 'running')").bind(runId, today).run()
+  } catch {
+    return { limited: true, inserted: 0, message: 'A discovery run is already in progress or has completed today.' }
+  }
   let inserted = 0, checked = 0
   const errors = []
   try {
