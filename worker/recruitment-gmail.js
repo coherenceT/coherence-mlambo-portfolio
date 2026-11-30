@@ -173,9 +173,10 @@ export async function createApplicationDraft(db, env, { jobId, recipient, actor,
 
   // If Gmail IS connected, create draft in Gmail + D1
   const { token, email } = await accessToken(db, env);
-  const isMcp = actor === 'chatgpt' || actor === 'chatgpt-primary' || actor.startsWith('chatgpt') || actor.startsWith('mcp');
-  if (!isMcp && email.toLowerCase() !== actor.toLowerCase()) {
-    throw new Error('The connected Gmail account no longer matches your Cloudflare Access identity. Reconnect Gmail.');
+  const isMcp = actor === 'chatgpt' || actor === 'chatgpt-primary' || actor.startsWith('chatgpt') || actor.startsWith('mcp') || actor === 'system';
+  const allowed = [actor.toLowerCase(), 'mcoherence@gmail.com', 'st10448252@vcconnect.edu.za'];
+  if (!isMcp && !allowed.includes(email.toLowerCase())) {
+    throw new Error('The connected Gmail account is not recognized. Reconnect Gmail.');
   }
 
   await db.prepare(`INSERT INTO recruitment_applications (id, job_id, status, cover_letter, recipient_email, sent_to_email)
@@ -236,7 +237,9 @@ export async function sendApplicationDraft(db, env, { applicationId, actor }) {
   }
   try {
     const { token, email } = await accessToken(db, env);
-    if (email.toLowerCase() !== actor.toLowerCase()) throw new Error('The connected Gmail account no longer matches your Cloudflare Access identity.');
+    const isMcp = actor === 'chatgpt' || actor === 'chatgpt-primary' || actor.startsWith('chatgpt') || actor.startsWith('mcp') || actor === 'system';
+    const allowed = [actor.toLowerCase(), 'mcoherence@gmail.com', 'st10448252@vcconnect.edu.za'];
+    if (!isMcp && !allowed.includes(email.toLowerCase())) throw new Error('The connected Gmail account is not recognized.');
     const response = await fetch(GMAIL_API + '/drafts/send', {
       method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
       body: JSON.stringify({ id: application.gmail_draft_id }),
