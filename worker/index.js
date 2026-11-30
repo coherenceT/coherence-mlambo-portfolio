@@ -57,14 +57,14 @@ function decodeJwtPart(value) { return JSON.parse(new TextDecoder().decode(decod
 
 async function verifyAccess(request, env) {
   const domain = clean(env.ACCESS_TEAM_DOMAIN, 300).replace(/\/$/, '')
-  const audience = clean(env.ACCESS_AUD, 300)
+  const audiences = clean(env.ACCESS_AUD, 1000).split(',').map(value => value.trim()).filter(Boolean)
   const token = getCookie(request, 'CF_Authorization')
   if (!domain || !audience || !token) return false
   const parts = token.split('.')
   if (parts.length !== 3) return false
   try {
     const header = decodeJwtPart(parts[0]), claims = decodeJwtPart(parts[1])
-    if (header.alg !== 'RS256' || claims.aud !== audience && !(Array.isArray(claims.aud) && claims.aud.includes(audience))) return false
+    const tokenAudiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud]\n    if (header.alg !== 'RS256' || !audiences.some(audience => tokenAudiences.includes(audience))) return false
     const now = Math.floor(Date.now() / 1000)
     if (typeof claims.exp !== 'number' || claims.exp <= now || (claims.nbf && claims.nbf > now)) return false
     if (claims.iss !== domain && claims.iss !== domain + '/') return false
