@@ -135,7 +135,7 @@ export default function RecruitmentPage() {
               <div className="recruitment-job-main">
                 <a href={job.url} target="_blank" rel="noreferrer">{job.title}</a>
                 <span>{job.company} · {job.location || job.market}</span>
-                <small>{job.market} · <a href={job.source === 'remotive' ? 'https://remotive.com/remote-jobs' : 'https://www.adzuna.com'} target="_blank" rel="noreferrer">{job.source === 'remotive' ? 'Remotive source' : 'Adzuna source'}</a></small>
+                <small>{job.market} · <a href={job.source === 'remotive' ? 'https://remotive.com/remote-jobs' : job.source.endsWith('-za') ? 'https://www.adzuna.co.za' : job.source.endsWith('-gb') ? 'https://www.adzuna.co.uk' : job.source.endsWith('-us') ? 'https://www.adzuna.com' : job.source.endsWith('-de') ? 'https://www.adzuna.de' : job.source.endsWith('-fr') ? 'https://www.adzuna.fr' : 'https://www.adzuna.nl'} target="_blank" rel="noreferrer">{job.source === 'remotive' ? 'Remotive source' : 'Adzuna source'}</a></small>
               </div>
               <div className="recruitment-job-score"><strong>{job.match_score}%</strong><small>match</small></div>
             </article>)}</div>
