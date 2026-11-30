@@ -19,7 +19,7 @@ ALTER TABLE recruitment_applications ADD COLUMN gmail_draft_id TEXT;
 ALTER TABLE recruitment_applications ADD COLUMN sent_to_email TEXT;
 
 CREATE TABLE IF NOT EXISTS recruitment_submission_days (
-  day_utc TEXT PRIMARY KEY,
+  day_sa TEXT PRIMARY KEY,
   sent_count INTEGER NOT NULL DEFAULT 0 CHECK (sent_count BETWEEN 0 AND 50),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
