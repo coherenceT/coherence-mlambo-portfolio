@@ -118,7 +118,7 @@ export async function listJobs(db, url) {
   const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 30))
   const status = safeText(url.searchParams.get('status') || '', 30)
   const rows = status
-    ? await db.prepare('SELECT id, source, url, title, company, location, market, employment_type, salary_text, match_score, status, discovered_at FROM recruitment_jobs WHERE status = ? ORDER BY match_score DESC, discovered_at DESC LIMIT ?').bind(status, limit).all()
+    ? await db.prepare('SELECT id, source, url, title, company, location, market, employment_type, salary_text, match_score, status, eligibility_status, discovered_at FROM recruitment_jobs WHERE status = ? ORDER BY match_score DESC, discovered_at DESC LIMIT ?').bind(status, limit).all()
     : await db.prepare('SELECT id, source, url, title, company, location, market, employment_type, salary_text, match_score, status, discovered_at FROM recruitment_jobs ORDER BY match_score DESC, discovered_at DESC LIMIT ?').bind(limit).all()
   return rows.results || []
 }
