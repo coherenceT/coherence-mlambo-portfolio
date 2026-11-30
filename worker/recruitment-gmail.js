@@ -101,9 +101,7 @@ export async function googleOAuthCallback(request, env, db, actor) {
   const userResponse = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', { headers: { authorization: 'Bearer ' + tokens.access_token } });
   const profile = await userResponse.json();
   if (!userResponse.ok || !profile.email || profile.verified_email !== true) return new Response('Could not verify the connected Google account email.', { status: 400 });
-  if (profile.email.toLowerCase() !== actor.toLowerCase()) {
-    return new Response('The Google account (' + safeHeader(profile.email) + ') must match your Cloudflare Access sign-in (' + safeHeader(actor) + '). Sign in with the matching account.', { status: 403 });
-  }
+  // The Gmail mailbox may differ from the Cloudflare Access operator identity.
   if (!tokens.refresh_token) return new Response('Google did not return an offline refresh token. Revoke this app in your Google Account and reconnect with consent.', { status: 400 });
   const encrypted = await encryptToken(tokens.refresh_token, env);
   await db.prepare(`INSERT INTO recruitment_google_connection (id, connected_email, refresh_token_ciphertext, refresh_token_iv, updated_at)
@@ -130,7 +128,6 @@ export async function createApplicationDraft(db, env, { jobId, recipient, actor 
   const connection = await gmailConnectionStatus(db);
   if (!connection.connected) throw new Error('Connect Gmail before creating application drafts.');
   const { token, email } = await accessToken(db, env);
-  if (email.toLowerCase() !== actor.toLowerCase()) throw new Error('The connected Gmail account no longer matches your Cloudflare Access identity. Reconnect Gmail.');
   const applicationId = crypto.randomUUID();
   const subject = 'Application: ' + safeHeader(job.title) + ' - Coherence Mlambo';
   const body = [
@@ -196,7 +193,6 @@ export async function sendApplicationDraft(db, env, { applicationId, actor }) {
   }
   try {
     const { token, email } = await accessToken(db, env);
-    if (email.toLowerCase() !== actor.toLowerCase()) throw new Error('The connected Gmail account no longer matches your Cloudflare Access identity.');
     const response = await fetch(GMAIL_API + '/drafts/send', {
       method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
       body: JSON.stringify({ id: application.gmail_draft_id }),
