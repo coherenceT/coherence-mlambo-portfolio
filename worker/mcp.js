@@ -772,18 +772,20 @@ export async function handleMcp(request, env, ctx) {
   }
 
   // 3. OAuth 2.1 / 2.0 Authorization & Token Endpoints
-  if (url.pathname === '/api/mcp/oauth/authorize' && request.method === 'GET') {
+  if (url.pathname === '/api/mcp/oauth/authorize' && (request.method === 'GET' || request.method === 'POST')) {
     const clientId = url.searchParams.get('client_id') || ''
     const redirectUri = url.searchParams.get('redirect_uri') || ''
     const state = url.searchParams.get('state') || ''
     const codeChallenge = url.searchParams.get('code_challenge') || ''
-    const codeChallengeMethod = url.searchParams.get('code_challenge_method') || ''
+    const codeChallengeMethod = url.searchParams.get('code_challenge_method') || 'S256'
+    const scope = url.searchParams.get('scope') || 'operator'
+    const resource = url.searchParams.get('resource') || workerOrigin
 
     if (!redirectUri) {
       return new Response('Missing redirect_uri parameter.', { status: 400 })
     }
 
-    // Allow any ChatGPT, OpenAI, or localhost callback origin
+    // Allow ChatGPT, OpenAI, or localhost callback origins
     let parsedRedirect
     try { parsedRedirect = new URL(redirectUri) } catch {
       return new Response('Invalid redirect_uri.', { status: 400 })
@@ -796,21 +798,128 @@ export async function handleMcp(request, env, ctx) {
       return new Response('redirect_uri host is not permitted.', { status: 400 })
     }
 
-    // Generate authorization code and store in D1
-    const code = 'mcp_auth_' + crypto.randomUUID().replace(/-/g, '')
-    const codeHash = await sha256(code)
-    const expiresAt = Math.floor(Date.now() / 1000) + 600 // 10 min
+    // POST = user clicked Authorize on the consent form
+    if (request.method === 'POST') {
+      let formData
+      try { formData = await request.formData() } catch {
+        return new Response('Invalid form submission.', { status: 400 })
+      }
+      const action = formData.get('action') || ''
+      if (action === 'deny') {
+        const denyUrl = new URL(redirectUri)
+        denyUrl.searchParams.set('error', 'access_denied')
+        denyUrl.searchParams.set('error_description', 'The user denied access.')
+        if (state) denyUrl.searchParams.set('state', state)
+        return Response.redirect(denyUrl.toString(), 302)
+      }
 
-    if (db) {
-      await db.prepare(
-        'INSERT INTO recruitment_mcp_oauth_codes (code_hash, client_id, redirect_uri, scope, code_challenge, code_challenge_method, actor, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-      ).bind(codeHash, clientId, redirectUri, 'operator', codeChallenge, codeChallengeMethod, 'chatgpt', expiresAt).run()
+      // Generate authorization code and store in D1
+      const code = 'mcp_auth_' + crypto.randomUUID().replace(/-/g, '')
+      const codeHash = await sha256(code)
+      const expiresAt = Math.floor(Date.now() / 1000) + 600 // 10 min
+
+      if (db) {
+        await db.prepare(
+          'INSERT INTO recruitment_mcp_oauth_codes (code_hash, client_id, redirect_uri, scope, code_challenge, code_challenge_method, actor, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind(codeHash, clientId || 'chatgpt', redirectUri, 'operator', codeChallenge, codeChallengeMethod, 'chatgpt', expiresAt).run()
+      }
+
+      const successUrl = new URL(redirectUri)
+      successUrl.searchParams.set('code', code)
+      if (state) successUrl.searchParams.set('state', state)
+      return Response.redirect(successUrl.toString(), 302)
     }
 
-    const redirectUrl = new URL(redirectUri)
-    redirectUrl.searchParams.set('code', code)
-    if (state) redirectUrl.searchParams.set('state', state)
-    return Response.redirect(redirectUrl.toString(), 302)
+    // GET = show the HTML consent screen
+    const clientLabel = clientId.startsWith('chatgpt') ? 'ChatGPT' : (clientId || 'An external application')
+    const scopeList = scope.split(/[\s+,]+/).filter(s => s && s !== 'openid')
+    const scopeDescriptions = {
+      operator: 'Manage the Recruitment Agent (pause, resume, trigger discovery, generate reports)',
+      read_only: 'Read recruitment data, job listings, application statuses and statistics',
+    }
+    const consentHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Authorize Access — Coherence Recruitment Agent</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#07080B;color:#e2e8f0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1.5rem}
+    .card{background:#0f1117;border:1px solid #1e2232;border-radius:16px;max-width:440px;width:100%;padding:2.5rem 2rem;box-shadow:0 8px 40px rgba(0,0,0,.5)}
+    .logo{text-align:center;margin-bottom:1.5rem}
+    .logo svg{width:48px;height:48px}
+    h1{font-size:1.3rem;font-weight:700;text-align:center;margin-bottom:.4rem;color:#f1f5f9}
+    .sub{text-align:center;color:#94a3b8;font-size:.9rem;margin-bottom:1.75rem}
+    .app-row{display:flex;align-items:center;gap:.75rem;background:#151823;border-radius:10px;padding:.85rem 1rem;margin-bottom:1.5rem;border:1px solid #252a3a}
+    .app-icon{width:36px;height:36px;border-radius:8px;background:#1a2140;display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0}
+    .app-name{font-weight:600;color:#e2e8f0;font-size:.95rem}
+    .app-id{font-size:.75rem;color:#64748b;font-family:monospace;word-break:break-all}
+    .perms-label{font-size:.78rem;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:.6rem;font-weight:600}
+    .perms{list-style:none;margin-bottom:1.75rem}
+    .perms li{display:flex;gap:.6rem;padding:.5rem 0;border-bottom:1px solid #1a1f2e;font-size:.88rem;color:#cbd5e1}
+    .perms li:last-child{border-bottom:none}
+    .perms li::before{content:"✓";color:#3b7bff;font-weight:700;flex-shrink:0;margin-top:.05rem}
+    .actions{display:flex;gap:.75rem}
+    .btn{flex:1;padding:.75rem 1rem;border-radius:10px;font-size:.95rem;font-weight:600;cursor:pointer;border:none;transition:opacity .15s}
+    .btn-allow{background:#3b7bff;color:#fff}
+    .btn-allow:hover{opacity:.88}
+    .btn-deny{background:#1e2232;color:#94a3b8;border:1px solid #252a3a}
+    .btn-deny:hover{background:#252a3a}
+    .notice{margin-top:1.25rem;font-size:.78rem;color:#475569;text-align:center;line-height:1.5}
+    .notice a{color:#3b7bff;text-decoration:none}
+  </style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">
+    <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="48" height="48" rx="12" fill="#1a2140"/>
+      <path d="M24 10C16.268 10 10 16.268 10 24s6.268 14 14 14 14-6.268 14-14S31.732 10 24 10zm0 4a10 10 0 110 20 10 10 0 010-20z" fill="#3b7bff" opacity=".3"/>
+      <path d="M24 16a8 8 0 100 16 8 8 0 000-16zm0 3a5 5 0 110 10A5 5 0 0124 19z" fill="#6aa6ff"/>
+    </svg>
+  </div>
+  <h1>Authorize Access</h1>
+  <p class="sub">Review the permissions before allowing access to your Recruitment Agent</p>
+
+  <div class="app-row">
+    <div class="app-icon">🤖</div>
+    <div>
+      <div class="app-name">${clientLabel}</div>
+      <div class="app-id">${clientId || 'external-client'}</div>
+    </div>
+  </div>
+
+  <div class="perms-label">Permissions requested</div>
+  <ul class="perms">
+    ${scopeList.map(s => `<li>${scopeDescriptions[s] || s}</li>`).join('')}
+  </ul>
+
+  <form method="POST" action="/api/mcp/oauth/authorize${url.search}">
+    <div class="actions">
+      <button type="submit" name="action" value="deny" class="btn btn-deny">Deny</button>
+      <button type="submit" name="action" value="allow" class="btn btn-allow">Authorize</button>
+    </div>
+  </form>
+
+  <p class="notice">
+    You are authorizing as the Recruitment Agent owner.<br/>
+    Your API keys and Google tokens are never shared.<br/>
+    <a href="${workerOrigin}/api/mcp/openapi.json" target="_blank">View API documentation</a>
+  </p>
+</div>
+</body>
+</html>`
+
+    return new Response(consentHtml, {
+      status: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store, no-cache',
+        'x-frame-options': 'DENY',
+        'x-content-type-options': 'nosniff',
+      },
+    })
   }
 
   if (url.pathname === '/api/mcp/oauth/token' && request.method === 'POST') {
