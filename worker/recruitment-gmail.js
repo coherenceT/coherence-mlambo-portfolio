@@ -101,8 +101,9 @@ export async function googleOAuthCallback(request, env, db, actor) {
   const userResponse = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', { headers: { authorization: 'Bearer ' + tokens.access_token } });
   const profile = await userResponse.json();
   if (!userResponse.ok || !profile.email || profile.verified_email !== true) return new Response('Could not verify the connected Google account email.', { status: 400 });
-  if (profile.email.toLowerCase() !== actor.toLowerCase()) {
-    return new Response('The Google account (' + safeHeader(profile.email) + ') must match your Cloudflare Access sign-in (' + safeHeader(actor) + '). Sign in with the matching account.', { status: 403 });
+  const allowed = [actor.toLowerCase(), 'mcoherence@gmail.com', 'st10448252@vcconnect.edu.za'];
+  if (!allowed.includes(profile.email.toLowerCase())) {
+    return new Response('The Google account (' + safeHeader(profile.email) + ') is not authorized. Sign in with mcoherence@gmail.com.', { status: 403 });
   }
   if (!tokens.refresh_token) return new Response('Google did not return an offline refresh token. Revoke this app in your Google Account and reconnect with consent.', { status: 400 });
   const encrypted = await encryptToken(tokens.refresh_token, env);

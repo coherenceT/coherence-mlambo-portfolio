@@ -122,7 +122,7 @@ export default function DashboardPage() {
         body: body ? JSON.stringify(body) : undefined,
       })
       const data = await res.json()
-      setNotice({ text: data.message ?? (res.ok ? 'Done.' : 'Error.'), ok: res.ok })
+      setNotice({ text: data.message ?? data.error ?? (res.ok ? 'Done.' : 'Error.'), ok: res.ok })
       fetchData()
     } catch (e) {
       setNotice({ text: 'Network error.', ok: false })
@@ -227,6 +227,9 @@ export default function DashboardPage() {
               </button>
               <button style={{ ...styles.btnAction, ...styles.btnPrimary }} onClick={() => postAction('/api/dashboard/match')}>
                 🤖 AI Match
+              </button>
+              <button style={styles.btnAction} onClick={() => postAction('/api/dashboard/report/test')}>
+                📧 Test Report
               </button>
             </div>
           </div>
@@ -354,6 +357,24 @@ export default function DashboardPage() {
               label="Gmail"
               ok={integrations?.gmail ?? false}
               detail={integrations?.gmailEmail ?? undefined}
+              action={!integrations?.gmail ? (
+                <a
+                  href="/api/recruitment/oauth/google/start"
+                  style={{
+                    display: 'inline-block',
+                    marginTop: 6,
+                    padding: '3px 10px',
+                    borderRadius: 6,
+                    background: '#3b7bff',
+                    color: '#fff',
+                    fontSize: '0.75rem',
+                    textDecoration: 'none',
+                    fontWeight: 600,
+                  }}
+                >
+                  Connect Gmail ↗
+                </a>
+              ) : undefined}
             />
             <IntegrationItem label="Database" ok={integrations?.database ?? false} />
             <IntegrationItem label="Workers AI" ok={integrations?.workersAI ?? false} />
@@ -399,7 +420,7 @@ function StatCard({
   )
 }
 
-function IntegrationItem({ label, ok, detail }: { label: string; ok: boolean; detail?: string }) {
+function IntegrationItem({ label, ok, detail, action }: { label: string; ok: boolean; detail?: string; action?: React.ReactNode }) {
   return (
     <div style={styles.integrationItem}>
       <span style={{ ...styles.dot, background: ok ? '#22c55e' : '#ef4444', flexShrink: 0 }} />
@@ -407,6 +428,7 @@ function IntegrationItem({ label, ok, detail }: { label: string; ok: boolean; de
         <div style={{ color: '#f2f5fa', fontSize: '0.88rem', fontWeight: 600 }}>{label}</div>
         {detail && <div style={{ color: '#93a0b4', fontSize: '0.78rem' }}>{detail}</div>}
         <div style={{ color: ok ? '#4ade80' : '#f87171', fontSize: '0.75rem' }}>{ok ? 'Connected' : 'Not configured'}</div>
+        {action}
       </div>
     </div>
   )

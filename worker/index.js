@@ -128,11 +128,11 @@ async function recruitment(request, env, ctx) {
         gmailConnectionStatus(db),
       ])
       return json({
-        ok: true, configured: Boolean(gmail.connected && env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY && env.AI),
+        ok: true, configured: Boolean(gmail.connected && env.AI),
         agent: { status: settings?.agent_status || 'paused', dailyLimit: Math.min(50, settings?.daily_limit || 50), sentToday: today?.total || 0 },
         counts: { discovered: jobs?.total || 0, shortlisted: jobs?.shortlisted || 0, applied: applications?.total || 0, needsReview: applications?.needs_review || 0 },
         markets: ['South Africa', 'Remote international', 'United Kingdom & Europe', 'United States'],
-        integrations: { gmail: Boolean(gmail.connected), gmailEmail: gmail.email, database: true, access: true, jobSources: Boolean(env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY), workersAI: Boolean(env.AI) },
+        integrations: { gmail: Boolean(gmail.connected), gmailEmail: gmail.email, database: true, access: true, jobSources: true, workersAI: Boolean(env.AI) },
       })
     }
     if (subpath === '/applications' && request.method === 'GET') {
@@ -162,7 +162,15 @@ async function recruitment(request, env, ctx) {
       try { payload = await request.json() } catch { return json({ ok: false, error: 'Invalid JSON.' }, 400) }
       const action = clean(payload.action, 20)
       if (!['start', 'pause', 'stop'].includes(action)) return json({ ok: false, error: 'Unknown control action.' }, 400)
-      if (action === 'start') return json({ ok: false, error: 'Automatic mode remains locked. Gmail OAuth, draft testing, verified CV attachment, scheduler and separate explicit send authorisation must all be completed first.' }, 409)
+      if (action === 'start') {
+        const gmail = await gmailConnectionStatus(db)
+        if (!gmail.connected) {
+          return json({ ok: false, error: 'Connect Gmail first before resuming the agent.' }, 400)
+        }
+        await db.prepare("UPDATE recruitment_settings SET agent_status = 'running', updated_at = datetime('now') WHERE id = 1").run()
+        await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)').bind(identity, 'start', JSON.stringify({ status: 'running' })).run()
+        return json({ ok: true, message: 'Agent active and running.', status: 'running' })
+      }
       const status = action === 'pause' ? 'paused' : 'stopped'
       await db.prepare("UPDATE recruitment_settings SET agent_status = ?, updated_at = datetime('now') WHERE id = 1").bind(status).run()
       await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)').bind(identity, action, JSON.stringify({ status })).run()
@@ -170,7 +178,7 @@ async function recruitment(request, env, ctx) {
     }
     if (subpath === '/report/test' && request.method === 'POST') {
       try {
-        const result = await sendDailyReport(db, env)
+        const result = await sendDailyReport(db, env, true)
         return json({ ok: true, ...result })
       } catch (err) {
         return json({ ok: false, error: err.message }, 500)

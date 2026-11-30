@@ -231,11 +231,11 @@ export async function shouldSendWeeklyReport(db) {
  * @param {object} env
  * @returns {Promise<{sent: boolean, reason: string, stats: object}>}
  */
-export async function sendDailyReport(db, env) {
+export async function sendDailyReport(db, env, force = false) {
   const today = getTodaySA()
 
   // ── Guard ──
-  if (!(await shouldSendDailyReport(db))) {
+  if (!force && !(await shouldSendDailyReport(db))) {
     return { sent: false, reason: 'Already sent today', stats: {} }
   }
 
