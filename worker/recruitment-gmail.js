@@ -129,7 +129,8 @@ export async function createApplicationDraft(db, env, { jobId, recipient, actor 
   if (prior) throw new Error('An application record already exists for this job (status: ' + prior.status + '). Duplicate blocked.');
   const connection = await gmailConnectionStatus(db);
   if (!connection.connected) throw new Error('Connect Gmail before creating application drafts.');
-  const { token } = await accessToken(db, env);
+  const { token, email } = await accessToken(db, env);
+  if (email.toLowerCase() !== actor.toLowerCase()) throw new Error('The connected Gmail account no longer matches your Cloudflare Access identity. Reconnect Gmail.');
   const applicationId = crypto.randomUUID();
   const subject = 'Application: ' + safeHeader(job.title) + ' - Coherence Mlambo';
   const body = [
@@ -185,16 +186,17 @@ export async function sendApplicationDraft(db, env, { applicationId, actor }) {
   if (application.eligibility_status !== 'likely_eligible') throw new Error('Eligibility must be confirmed as likely_eligible before submission.');
   const lock = await db.prepare("UPDATE recruitment_applications SET status = 'sending', updated_at = datetime('now') WHERE id = ? AND status = 'draft'").bind(applicationId).run();
   if (!(lock.meta?.changes > 0)) throw new Error('This application is already being processed or has already been sent.');
-  const day = new Date().toISOString().slice(0, 10);
-  const counter = await db.prepare(`INSERT INTO recruitment_submission_days (day_utc, sent_count) VALUES (?, 1)
-    ON CONFLICT(day_utc) DO UPDATE SET sent_count = sent_count + 1, updated_at = datetime('now')
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const counter = await db.prepare(`INSERT INTO recruitment_submission_days (day_sa, sent_count) VALUES (?, 1)
+    ON CONFLICT(day_sa) DO UPDATE SET sent_count = sent_count + 1, updated_at = datetime('now')
     WHERE sent_count < 50 RETURNING sent_count`).bind(day).first();
   if (!counter) {
     await db.prepare("UPDATE recruitment_applications SET status = 'draft' WHERE id = ? AND status = 'sending'").bind(applicationId).run();
     throw new Error('Daily application limit of 50 has been reached.');
   }
   try {
-    const { token } = await accessToken(db, env);
+    const { token, email } = await accessToken(db, env);
+    if (email.toLowerCase() !== actor.toLowerCase()) throw new Error('The connected Gmail account no longer matches your Cloudflare Access identity.');
     const response = await fetch(GMAIL_API + '/drafts/send', {
       method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
       body: JSON.stringify({ id: application.gmail_draft_id }),
@@ -207,8 +209,9 @@ export async function sendApplicationDraft(db, env, { applicationId, actor }) {
       .bind(actor, 'gmail_application_sent', JSON.stringify({ applicationId, jobId: application.job_id, recipient: application.recipient_email })).run();
     return { sent: true, applicationId, recipient: application.recipient_email, sentToday: counter.sent_count };
   } catch (error) {
-    await db.prepare("UPDATE recruitment_submission_days SET sent_count = MAX(0, sent_count - 1), updated_at = datetime('now') WHERE day_utc = ?").bind(day).run();
-    await db.prepare("UPDATE recruitment_applications SET status = 'draft', updated_at = datetime('now') WHERE id = ? AND status = 'sending'").bind(applicationId).run();
-    throw error;
+    await db.prepare("UPDATE recruitment_applications SET status = 'send_unknown', updated_at = datetime('now') WHERE id = ? AND status = 'sending'").bind(applicationId).run();
+    await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)')
+      .bind(actor, 'gmail_application_send_outcome_unknown', JSON.stringify({ applicationId, reason: String(error.message || error) })).run();
+    throw new Error('Gmail did not confirm the result. This application is locked to prevent a duplicate send. Check Gmail Sent before taking any further action.');
   }
 }
