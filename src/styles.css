@@ -213,13 +213,13 @@ button {
 .logo-tech-svg {
   display: block;
   overflow: visible;
-  filter: drop-shadow(0 4px 14px rgba(0, 240, 255, 0.25));
+  filter: drop-shadow(0 4px 14px rgba(59, 123, 255, 0.25));
   transition: filter 0.3s ease;
 }
 
 .brand:hover .logo-tech-svg,
 .logo-tech-wrap:hover .logo-tech-svg {
-  filter: drop-shadow(0 6px 20px rgba(0, 240, 255, 0.5));
+  filter: drop-shadow(0 6px 20px rgba(59, 123, 255, 0.5));
 }
 
 .logo-chassis {
@@ -227,7 +227,7 @@ button {
 }
 
 .brand:hover .logo-chassis {
-  stroke: #00f0ff;
+  stroke: #4a86ff;
 }
 
 .logo-c,
@@ -236,11 +236,11 @@ button {
 }
 
 .brand:hover .logo-c {
-  stroke: #38bdf8;
+  stroke: #6aa6ff;
 }
 
 .brand:hover .logo-m {
-  stroke: #60a5fa;
+  stroke: #6aa6ff;
 }
 
 .logo-core {
@@ -253,7 +253,7 @@ button {
   }
   50% {
     opacity: 1;
-    filter: drop-shadow(0 0 8px #00f0ff);
+    filter: drop-shadow(0 0 8px #4a86ff);
   }
 }
 
@@ -262,7 +262,7 @@ button {
   inset: 0;
   border-radius: 12px;
   pointer-events: none;
-  background: radial-gradient(circle at 20% 20%, rgba(0, 240, 255, 0.3), transparent 60%);
+  background: radial-gradient(circle at 20% 20%, rgba(59, 123, 255, 0.3), transparent 60%);
   opacity: 0;
   transition: opacity 0.3s ease;
 }
@@ -488,7 +488,7 @@ button {
 }
 
 .hero-tag-dot {
-  color: #00f0ff;
+  color: #4a86ff;
   font-weight: 300;
   opacity: 0.7;
 }
@@ -511,13 +511,13 @@ button {
 }
 
 .btn--linkedin {
-  border-color: rgba(0, 119, 181, 0.45);
+  border-color: rgba(59, 100, 220, 0.45);
   color: #dbeafe;
 }
 
 .btn--linkedin:hover {
-  background: rgba(0, 119, 181, 0.16);
-  border-color: #0077b5;
+  background: rgba(59, 100, 220, 0.16);
+  border-color: rgba(59,123,255,0.65);
   color: #fff;
 }
 
@@ -543,10 +543,10 @@ button {
 .hero-telemetry-hud {
   position: relative;
   background: linear-gradient(160deg, rgba(14, 19, 31, 0.92), rgba(7, 10, 16, 0.97));
-  border: 1px solid rgba(0, 240, 255, 0.28);
+  border: 1px solid rgba(59, 123, 255, 0.28);
   border-radius: 20px;
   padding: 16px;
-  box-shadow: 0 32px 70px -24px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(59, 130, 246, 0.14), 0 0 40px -10px rgba(0, 240, 255, 0.14);
+  box-shadow: 0 32px 70px -24px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(59, 130, 246, 0.14), 0 0 40px -10px rgba(59, 123, 255, 0.14);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
   overflow: hidden;
@@ -554,8 +554,8 @@ button {
 }
 
 .hero-telemetry-hud:hover {
-  border-color: rgba(0, 240, 255, 0.5);
-  box-shadow: 0 36px 80px -20px rgba(0, 0, 0, 0.98), 0 0 0 1px rgba(0, 240, 255, 0.35), 0 0 50px -6px rgba(0, 240, 255, 0.25);
+  border-color: rgba(59, 123, 255, 0.5);
+  box-shadow: 0 36px 80px -20px rgba(0, 0, 0, 0.98), 0 0 0 1px rgba(59, 123, 255, 0.35), 0 0 50px -6px rgba(59, 123, 255, 0.25);
   transform: translateY(-2px);
 }
 
@@ -573,29 +573,29 @@ button {
 .hud-corner-tl {
   top: 6px;
   left: 6px;
-  border-top: 2px solid #00f0ff;
-  border-left: 2px solid #00f0ff;
+  border-top: 2px solid #4a86ff;
+  border-left: 2px solid #4a86ff;
 }
 
 .hud-corner-tr {
   top: 6px;
   right: 6px;
-  border-top: 2px solid #00f0ff;
-  border-right: 2px solid #00f0ff;
+  border-top: 2px solid #4a86ff;
+  border-right: 2px solid #4a86ff;
 }
 
 .hud-corner-bl {
   bottom: 6px;
   left: 6px;
-  border-bottom: 2px solid #3b82f6;
-  border-left: 2px solid #3b82f6;
+  border-bottom: 2px solid #3b7bff;
+  border-left: 2px solid #3b7bff;
 }
 
 .hud-corner-br {
   bottom: 6px;
   right: 6px;
-  border-bottom: 2px solid #3b82f6;
-  border-right: 2px solid #3b82f6;
+  border-bottom: 2px solid #3b7bff;
+  border-right: 2px solid #3b7bff;
 }
 
 .hud-header {
@@ -613,7 +613,7 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #a5f3fc;
+  color: #9dc0ff;
   font-weight: 600;
 }
 
@@ -621,8 +621,8 @@ button {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #00f0ff;
-  box-shadow: 0 0 8px #00f0ff;
+  background: #4a86ff;
+  box-shadow: 0 0 8px #4a86ff;
   animation: hudPulse 2.4s infinite ease-in-out;
 }
 
@@ -677,7 +677,7 @@ button {
   inset: 0;
   pointer-events: none;
   background: linear-gradient(
-    rgba(0, 240, 255, 0) 50%,
+    rgba(59, 123, 255, 0) 50%,
     rgba(0, 0, 0, 0.3) 50%
   );
   background-size: 100% 4px;
@@ -697,8 +697,8 @@ button {
   left: 0;
   width: 18px;
   height: 18px;
-  border-top: 1.5px solid rgba(0, 240, 255, 0.65);
-  border-left: 1.5px solid rgba(0, 240, 255, 0.65);
+  border-top: 1.5px solid rgba(59, 123, 255, 0.65);
+  border-left: 1.5px solid rgba(59, 123, 255, 0.65);
 }
 
 .reticle-br {
@@ -707,8 +707,8 @@ button {
   right: 0;
   width: 18px;
   height: 18px;
-  border-bottom: 1.5px solid rgba(59, 130, 246, 0.7);
-  border-right: 1.5px solid rgba(59, 130, 246, 0.7);
+  border-bottom: 1.5px solid rgba(59, 123, 255, 0.7);
+  border-right: 1.5px solid rgba(59, 123, 255, 0.7);
 }
 
 .hud-portrait-overlay {
@@ -725,7 +725,7 @@ button {
   gap: 10px;
   padding: 8px 12px;
   background: rgba(6, 9, 15, 0.84);
-  border: 1px solid rgba(0, 240, 255, 0.32);
+  border: 1px solid rgba(59, 123, 255, 0.32);
   border-radius: 12px;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -772,7 +772,7 @@ button {
   font-size: 1.2rem;
   color: #fff;
   line-height: 1.1;
-  background: linear-gradient(135deg, #ffffff, #60a5fa);
+  background: linear-gradient(135deg, #ffffff, #6aa6ff);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -1209,8 +1209,8 @@ button {
 }
 
 .filter-chip.is-active .chip-count {
-  background: rgba(0, 240, 255, 0.22);
-  color: #38bdf8;
+  background: rgba(59, 123, 255, 0.22);
+  color: #6aa6ff;
 }
 
 .project-grid {
