@@ -49,28 +49,43 @@ function checkEligibility(location, description, market) {
 // Scoring
 // ---------------------------------------------------------------------------
 
+const FISHY_OR_NON_DEV = /coach|virtual assistant|data entry|transcription|tutor|survey|crypto|erc-20|token|trading|forex|web3|blockchain|gambling|casino|betting|game client qa|annotation|content moderator|sales executive|account executive|monetization|marketing manager/i
+
+const SENIOR_ROLES = /senior|sr\.|lead|principal|staff|director|head of|vp |vice president|chief|architect|manager|exec/i
+
+const TECH_MATCH = /developer|frontend|fullstack|full-stack|backend|web|mobile|software engineer|react|php|kotlin|android|ui\/ux|support|it support|helpdesk|technician|junior|graduate|entry.level/i
+
 function scoreJob(job) {
   const title = (job.title || '').toLowerCase()
   const text = (job.title + ' ' + (job.description || '') + ' ' + (job.tags || []).join(' ')).toLowerCase()
   const matched = SKILLS.filter(skill => text.includes(skill))
 
+  // Exclude non-dev or fishy positions
+  if (FISHY_OR_NON_DEV.test(title) || FISHY_OR_NON_DEV.test(text)) {
+    return { score: 0, isUnsuitable: true, matched: [] }
+  }
+
   // Strict Senior / Lead filtering: exclude senior, staff, lead, principal, architect, director
-  const isSenior = /senior|sr\.|lead|principal|staff|director|head of|vp |vice president|chief|architect|manager|exec/i.test(title)
-  if (isSenior) {
-    return { score: 10, isSenior: true, matched }
+  if (SENIOR_ROLES.test(title)) {
+    return { score: 10, isUnsuitable: true, matched }
+  }
+
+  // Must match relevant tech focus
+  if (!TECH_MATCH.test(title)) {
+    return { score: 15, isUnsuitable: true, matched }
   }
 
   // Base score from matched candidate tech skills
   let score = Math.min(50, matched.length * 10)
 
   // Prioritize Junior, Graduate, Entry-level, and Mid-level roles
-  if (/junior|jr\.|graduate|entry.level|intern|associate/i.test(title)) score += 30
-  if (/mid|developer|frontend|fullstack|full-stack|web|mobile|software engineer|react|php|kotlin|it support|technical support/i.test(title)) score += 20
+  if (/junior|jr\.|graduate|entry.level|intern|associate/i.test(title)) score += 35
+  if (/developer|frontend|fullstack|full-stack|web|mobile|software engineer|react|php|kotlin|it support|technical support/i.test(title)) score += 20
 
   // Remote, Worldwide, EMEA, or South Africa prioritization
   if (/worldwide|remote.worldwide|anywhere|global|south africa|emea/i.test(text)) score += 10
 
-  return { score: Math.max(0, Math.min(100, score)), isSenior: false, matched }
+  return { score: Math.max(0, Math.min(100, score)), isUnsuitable: false, matched }
 }
 
 // ---------------------------------------------------------------------------
@@ -80,10 +95,13 @@ function scoreJob(job) {
 async function saveJob(db, job) {
   const url = safeUrl(job.url)
   if (!url || !job.title || !job.company) return false
+  const title = job.title.toLowerCase()
+  if (FISHY_OR_NON_DEV.test(title)) return false // completely skip fishy roles
+
   const id = crypto.randomUUID()
-  const { score, isSenior, matched } = scoreJob(job)
+  const { score, isUnsuitable, matched } = scoreJob(job)
   const eligibility = job.eligibility || checkEligibility(job.location, job.description, job.market)
-  const status = (eligibility === 'ineligible' || isSenior) ? 'not_suitable' : score >= 60 ? 'shortlisted' : 'discovered'
+  const status = (eligibility === 'ineligible' || isUnsuitable) ? 'not_suitable' : score >= 60 ? 'shortlisted' : 'discovered'
   const result = await db.prepare(`INSERT OR IGNORE INTO recruitment_jobs
     (id, source, source_job_id, url, title, company, location, market, description, employment_type, salary_text, eligibility_status, match_score, status)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -120,7 +138,7 @@ async function fetchAdzuna(country, term, env) {
 }
 
 async function fetchRemotive() {
-  const response = await fetch('https://remotive.com/api/remote-jobs?limit=100', {
+  const response = await fetch('https://remotive.com/api/remote-jobs?category=software-dev&limit=100', {
     headers: FETCH_HEADERS, signal: AbortSignal.timeout(15000),
   })
   if (!response.ok) throw new Error(`Remotive returned HTTP ${response.status}`)
