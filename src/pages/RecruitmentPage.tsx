@@ -58,6 +58,19 @@ export default function RecruitmentPage() {
     } finally { setBusy(false) }
   }
 
+  const matchJobs = async () => {
+    setBusy(true); setNotice('')
+    try {
+      const response = await fetch('/api/recruitment/match', { method: 'POST', credentials: 'same-origin' })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'AI matching failed.')
+      setNotice('AI assessed ' + result.matched + ' of ' + result.considered + ' jobs.')
+      await refresh()
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'AI matching failed.')
+    } finally { setBusy(false) }
+  }
+
   const control = async (action: 'start' | 'pause' | 'stop') => {
     setBusy(true); setNotice('')
     try {
@@ -115,7 +128,7 @@ export default function RecruitmentPage() {
         <section className="glass recruitment-panel recruitment-jobs-panel">
           <div className="recruitment-panel-head">
             <div><span className="recruitment-label">DISCOVERY FEED</span><h2>Matched opportunities</h2></div>
-            <button className="btn btn--primary" disabled={busy || loading} onClick={() => void discover()}>Discover jobs</button>
+            <div className="recruitment-actions"><button className="btn btn--ghost" disabled={busy || loading} onClick={() => void discover()}>Discover jobs</button><button className="btn btn--primary" disabled={busy || loading || jobs.length === 0} onClick={() => void matchJobs()}>AI match jobs</button></div>
           </div>
           {jobs.length === 0 ? <p className="recruitment-empty">No opportunities yet. Configure the job-source API keys and run discovery.</p> : (
             <div className="recruitment-job-list">{jobs.map(job => <article className="recruitment-job" key={job.id}>
