@@ -179,7 +179,7 @@ export default function RecruitmentPage() {
 
         <section className="glass recruitment-panel recruitment-guardrails">
           <span className="recruitment-label">AUTOMATION LIMITS</span>
-          <div className="recruitment-limit"><div><h2>Daily application cap</h2><p>Maximum successful submissions in a rolling UTC day.</p></div><strong>50 / day</strong></div>
+          <div className="recruitment-limit"><div><h2>Daily application cap</h2><p>Maximum successful submissions per South African calendar day.</p></div><strong>50 / day</strong></div>
           <div className="recruitment-limit"><div><h2>Application integrity</h2><p>Duplicates blocked; CV facts never invented; eligibility and sensitive declarations checked.</p></div><strong>Enabled</strong></div>
           <p className="recruitment-footnote">This dashboard is a control surface, not proof that applications are being sent. The agent will stay paused until all required integrations and tests pass.</p>
         </section>
