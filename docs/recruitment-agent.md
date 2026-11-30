@@ -7,10 +7,10 @@ A private recruitment workspace added alongside the public portfolio. The initia
 1. Create a dedicated Cloudflare D1 database for recruitment data.
 2. Add it to the Worker as the `RECRUITMENT_DB` binding (keep the existing `DB` binding for portfolio contact messages).
 3. Apply `migrations/0001_recruitment.sql` to that database.
-4. Configure Cloudflare Access for the `/recruitment*` and `/api/recruitment/*` paths. Use an allow policy for your own identity. Create a self-hosted Access application and note its audience tag.
+4. Configure two path-scoped Cloudflare Access applications so the public portfolio remains public. In Zero Trust > Access > Applications, create Self-hosted applications with these domains:\n   - `coherence-mlambo.st10448252.workers.dev/recruitment*`\n   - `coherence-mlambo.st10448252.workers.dev/api/recruitment/*`\n   Add an Allow policy for your own exact sign-in email address to both apps. Do **not** enable Worker-wide Access for this Worker, because that would also hide the public portfolio. Copy both application audience tags.
 5. Set Worker variables/secrets:
    - `ACCESS_TEAM_DOMAIN`: your Access team domain, e.g. `https://your-team.cloudflareaccess.com`
-   - `ACCESS_AUD`: the Access application audience tag
+   - `ACCESS_AUD`: both Access application audience tags, comma-separated
    - Gmail OAuth client credentials and refresh-token handling will be added in the Gmail integration stage; never commit them.
 6. Build and deploy the Worker. Check `/api/recruitment/overview` while signed in through Access.
 
