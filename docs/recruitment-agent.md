@@ -128,7 +128,7 @@ After this branch is merged, apply migration 0004 to the existing remote recruit
 npx wrangler d1 migrations apply recruitment-agent --remote
 ```
 
-This creates short-lived OAuth state storage, the encrypted Gmail connection record, and the UTC daily submission counter. It also adds Gmail draft identifiers to application records.
+This creates short-lived OAuth state storage, the encrypted Gmail connection record, and the South African local-day submission counter. It also adds Gmail draft identifiers to application records.
 
 ### Connect Gmail and test drafts
 
@@ -143,7 +143,7 @@ You must enter the employer's actual application email address. The draft is pla
 
 ### Sending safeguards
 
-A guarded send endpoint exists for a previously created draft, but it refuses to send unless both Worker secrets `APPLICATION_SENDING_ENABLED=true` and `APPLICATIONS_AUTHORIZED=true` are explicitly configured. Neither secret should be set during the draft-testing phase. The endpoint also requires an eligibility status of `likely_eligible`, locks the application against concurrent duplicate sends, and atomically reserves one of 50 UTC daily submission slots. A sent application is recorded with a timestamp and audit entry.
+A guarded send endpoint exists for a previously created draft, but it refuses to send unless both Worker secrets `APPLICATION_SENDING_ENABLED=true` and `APPLICATIONS_AUTHORIZED=true` are explicitly configured. Neither secret should be set during the draft-testing phase. The endpoint also requires an eligibility status of `likely_eligible`, locks the application against concurrent duplicate sends, and atomically reserves one of 50 South African local-day submission slots. A sent application is recorded with a timestamp and audit entry.
 
 Automatic mode remains disabled: the dashboard start action intentionally rejects activation until a verified CV attachment workflow, scheduled execution, full integration tests, and explicit user authorisation are complete. Draft creation is not proof of sending.
 
