@@ -83,8 +83,8 @@ export default function DashboardPage() {
   const fetchData = useCallback(async () => {
     try {
       const [ovRes, jobsRes] = await Promise.all([
-        fetch('/api/recruitment/overview', { credentials: 'same-origin' }),
-        fetch('/api/recruitment/jobs?limit=100', { credentials: 'same-origin' }),
+        fetch('/api/dashboard/overview', { credentials: 'same-origin' }),
+        fetch('/api/dashboard/jobs?limit=100', { credentials: 'same-origin' }),
       ])
 
       if (ovRes.status === 401 || ovRes.status === 403 || jobsRes.status === 401 || jobsRes.status === 403) {
@@ -218,14 +218,14 @@ export default function DashboardPage() {
             <div style={styles.agentActions}>
               <button
                 style={styles.btnAction}
-                onClick={() => postAction('/api/recruitment/control', { action: ag.status === 'paused' ? 'start' : 'pause' })}
+                onClick={() => postAction('/api/dashboard/control', { action: ag.status === 'paused' ? 'start' : 'pause' })}
               >
                 {ag.status === 'paused' ? '▶ Resume' : '⏸ Pause'}
               </button>
-              <button style={styles.btnAction} onClick={() => postAction('/api/recruitment/discover')}>
+              <button style={styles.btnAction} onClick={() => postAction('/api/dashboard/discover')}>
                 🔍 Discover
               </button>
-              <button style={{ ...styles.btnAction, ...styles.btnPrimary }} onClick={() => postAction('/api/recruitment/match')}>
+              <button style={{ ...styles.btnAction, ...styles.btnPrimary }} onClick={() => postAction('/api/dashboard/match')}>
                 🤖 AI Match
               </button>
             </div>

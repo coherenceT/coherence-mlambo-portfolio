@@ -77,7 +77,7 @@ async function verifyAccess(request, env) {
       const response = await fetch(domain + '/cdn-cgi/access/certs')
       if (!response.ok) return false
       const body = await response.json()
-      accessKeysCache = { keys: body.public_certs || [], expires: now + 300 }
+      accessKeysCache = { keys: body.keys || body.public_certs || [], expires: now + 300 }
     }
     const jwk = accessKeysCache.keys.find(key => key.kid === header.kid)
     if (!jwk) return false
@@ -98,27 +98,28 @@ async function recruitment(request, env, ctx) {
   if (!env.RECRUITMENT_DB) return json({ ok: false, error: 'Recruitment database is not configured. Follow docs/recruitment-agent.md.' }, 503)
   const db = env.RECRUITMENT_DB
   const url = new URL(request.url)
+  const subpath = url.pathname.replace(/^\/api\/(recruitment|dashboard)/, '')
   const origin = request.headers.get('origin')
   if (request.method === 'POST' && origin && new URL(origin).host !== url.host) return json({ ok: false, error: 'Forbidden origin.' }, 403)
   try {
     const identity = clean(request.headers.get('cf-access-authenticated-user-email') || request._accessEmail || '', 180)
     if (!identity) return json({ ok: false, error: 'Could not identify the authenticated Access user.' }, 403)
-    if (url.pathname === '/api/recruitment/oauth/google/start' && request.method === 'GET') return googleOAuthStart(request, env, db, identity)
-    if (url.pathname === '/api/recruitment/oauth/google/callback' && request.method === 'GET') return googleOAuthCallback(request, env, db, identity)
-    if (url.pathname === '/api/recruitment/gmail/status' && request.method === 'GET') return json({ ok: true, gmail: await gmailConnectionStatus(db) })
-    if (url.pathname === '/api/recruitment/applications/draft' && request.method === 'POST') {
+    if (subpath === '/oauth/google/start' && request.method === 'GET') return googleOAuthStart(request, env, db, identity)
+    if (subpath === '/oauth/google/callback' && request.method === 'GET') return googleOAuthCallback(request, env, db, identity)
+    if (subpath === '/gmail/status' && request.method === 'GET') return json({ ok: true, gmail: await gmailConnectionStatus(db) })
+    if (subpath === '/applications/draft' && request.method === 'POST') {
       let payload
       try { payload = await request.json() } catch { return json({ ok: false, error: 'Invalid JSON.' }, 400) }
       const result = await createApplicationDraft(db, env, { jobId: clean(payload.jobId, 80), recipient: clean(payload.recipientEmail, 180), actor: identity })
       return json({ ok: true, ...result }, 201)
     }
-    if (url.pathname === '/api/recruitment/applications/send' && request.method === 'POST') {
+    if (subpath === '/applications/send' && request.method === 'POST') {
       let payload
       try { payload = await request.json() } catch { return json({ ok: false, error: 'Invalid JSON.' }, 400) }
       const result = await sendApplicationDraft(db, env, { applicationId: clean(payload.applicationId, 80), actor: identity })
       return json({ ok: true, ...result })
     }
-    if (url.pathname === '/api/recruitment/overview' && request.method === 'GET') {
+    if (subpath === '/overview' && request.method === 'GET') {
       const [settings, jobs, applications, today, gmail] = await Promise.all([
         db.prepare('SELECT agent_status, daily_limit FROM recruitment_settings WHERE id = 1').first(),
         db.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'shortlisted' THEN 1 ELSE 0 END) AS shortlisted FROM recruitment_jobs").first(),
@@ -134,29 +135,29 @@ async function recruitment(request, env, ctx) {
         integrations: { gmail: Boolean(gmail.connected), gmailEmail: gmail.email, database: true, access: true, jobSources: Boolean(env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY), workersAI: Boolean(env.AI) },
       })
     }
-    if (url.pathname === '/api/recruitment/applications' && request.method === 'GET') {
+    if (subpath === '/applications' && request.method === 'GET') {
       const rows = await db.prepare(
         'SELECT a.id, a.job_id, a.status, a.recipient_email, a.gmail_draft_id, a.submitted_at, a.created_at, a.updated_at, j.title AS job_title, j.company FROM recruitment_applications a LEFT JOIN recruitment_jobs j ON a.job_id = j.id ORDER BY a.created_at DESC LIMIT 50'
       ).all()
       return json({ ok: true, applications: rows.results || [] })
     }
-    if (url.pathname === '/api/recruitment/jobs' && request.method === 'GET') {
+    if (subpath === '/jobs' && request.method === 'GET') {
       const jobs = await listJobs(db, url)
       return json({ ok: true, jobs })
     }
-    if (url.pathname === '/api/recruitment/match' && request.method === 'POST') {
+    if (subpath === '/match' && request.method === 'POST') {
       const result = await matchJobs(db, env)
       await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)').bind(identity, 'ai_match_jobs', JSON.stringify(result)).run()
       return json({ ok: true, ...result })
     }
-    if (url.pathname === '/api/recruitment/discover' && request.method === 'POST') {
+    if (subpath === '/discover' && request.method === 'POST') {
       let payload = {}
       try { payload = await request.json() } catch {}
       const result = await discoverJobs(db, env, Boolean(payload?.force))
       await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)').bind(identity, 'discover_jobs', JSON.stringify(result)).run()
       return json({ ok: true, ...result }, result.limited ? 429 : 200)
     }
-    if (url.pathname === '/api/recruitment/control' && request.method === 'POST') {
+    if (subpath === '/control' && request.method === 'POST') {
       let payload
       try { payload = await request.json() } catch { return json({ ok: false, error: 'Invalid JSON.' }, 400) }
       const action = clean(payload.action, 20)
@@ -166,6 +167,14 @@ async function recruitment(request, env, ctx) {
       await db.prepare("UPDATE recruitment_settings SET agent_status = ?, updated_at = datetime('now') WHERE id = 1").bind(status).run()
       await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)').bind(identity, action, JSON.stringify({ status })).run()
       return json({ ok: true, message: 'Agent ' + status + '.', status })
+    }
+    if (subpath === '/report/test' && request.method === 'POST') {
+      try {
+        const result = await sendDailyReport(db, env)
+        return json({ ok: true, ...result })
+      } catch (err) {
+        return json({ ok: false, error: err.message }, 500)
+      }
     }
     return json({ ok: false, error: 'Not found.' }, 404)
   } catch (error) {
@@ -276,7 +285,7 @@ export default {
     if (url.pathname === '/mcp' || url.pathname.startsWith('/api/mcp')) {
       return handleMcp(request, env, ctx)
     }
-    if (url.pathname.startsWith('/api/recruitment/')) return recruitment(request, env, ctx)
+    if (url.pathname.startsWith('/api/dashboard/') || url.pathname.startsWith('/api/recruitment/')) return recruitment(request, env, ctx)
     if (url.pathname === '/dashboard' || url.pathname.startsWith('/dashboard/')) {
       return Response.redirect(new URL('/recruitment', request.url).href, 302)
     }
