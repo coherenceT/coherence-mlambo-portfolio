@@ -61,7 +61,7 @@ function decodeJwtPart(value) { return JSON.parse(new TextDecoder().decode(decod
 async function verifyAccess(request, env) {
   const domain = clean(env.ACCESS_TEAM_DOMAIN, 300).replace(/\/$/, '')
   const audiences = clean(env.ACCESS_AUD, 1000).split(',').map(value => value.trim()).filter(Boolean)
-  const token = getCookie(request, 'CF_Authorization')
+  const token = getCookie(request, 'CF_Authorization') || request.headers.get('cf-access-jwt-assertion')
   if (!domain || audiences.length === 0 || !token) return false
   const parts = token.split('.')
   if (parts.length !== 3) return false
@@ -84,7 +84,12 @@ async function verifyAccess(request, env) {
     const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'])
     const signature = decodeBase64Url(parts[2])
     const data = new TextEncoder().encode(parts[0] + '.' + parts[1])
-    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, signature, data)
+    const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, signature, data)
+    if (valid) {
+      request._accessEmail = claims.email || claims.common_name || ''
+      return true
+    }
+    return false
   } catch { return false }
 }
 
@@ -96,7 +101,7 @@ async function recruitment(request, env, ctx) {
   const origin = request.headers.get('origin')
   if (request.method === 'POST' && origin && new URL(origin).host !== url.host) return json({ ok: false, error: 'Forbidden origin.' }, 403)
   try {
-    const identity = clean(request.headers.get('cf-access-authenticated-user-email') || '', 180)
+    const identity = clean(request.headers.get('cf-access-authenticated-user-email') || request._accessEmail || '', 180)
     if (!identity) return json({ ok: false, error: 'Could not identify the authenticated Access user.' }, 403)
     if (url.pathname === '/api/recruitment/oauth/google/start' && request.method === 'GET') return googleOAuthStart(request, env, db, identity)
     if (url.pathname === '/api/recruitment/oauth/google/callback' && request.method === 'GET') return googleOAuthCallback(request, env, db, identity)
@@ -274,11 +279,6 @@ export default {
     if (url.pathname.startsWith('/api/recruitment/')) return recruitment(request, env, ctx)
     if (url.pathname === '/dashboard' || url.pathname.startsWith('/dashboard/')) {
       return Response.redirect(new URL('/recruitment', request.url).href, 302)
-    }
-    if (url.pathname === '/recruitment' || url.pathname.startsWith('/recruitment/')) {
-      if (!(await verifyAccess(request, env))) {
-        return new Response('Authentication required. Sign in through Cloudflare Access.', { status: 401, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
-      }
     }
     return env.ASSETS.fetch(request)
   },
