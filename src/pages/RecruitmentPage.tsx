@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
+type Job = { id: string; source: string; url: string; title: string; company: string; location: string; market: string; employment_type: string; salary_text: string; match_score: number; status: string; discovered_at: string }
+
 type Overview = {
   ok: boolean
   configured: boolean
@@ -22,6 +24,7 @@ export default function RecruitmentPage() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [jobs, setJobs] = useState<Job[]>([])
 
   const refresh = useCallback(async () => {
     try {
@@ -33,12 +36,27 @@ export default function RecruitmentPage() {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not load the recruitment dashboard.')
       setData(result)
+      const jobsResponse = await fetch('/api/recruitment/jobs?limit=30', { credentials: 'same-origin' })
+      if (jobsResponse.ok) { const jobsResult = await jobsResponse.json(); setJobs(jobsResult.jobs || []) }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Could not connect to the dashboard.')
     } finally { setLoading(false) }
   }, [])
 
   useEffect(() => { void refresh() }, [refresh])
+
+  const discover = async () => {
+    setBusy(true); setNotice('')
+    try {
+      const response = await fetch('/api/recruitment/discover', { method: 'POST', credentials: 'same-origin' })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.message || result.error || 'Job discovery failed.')
+      setNotice('Discovery checked ' + result.checked + ' listings and added ' + result.inserted + ' new jobs.' + (result.errors?.length ? ' Some sources need configuration.' : ''))
+      await refresh()
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Job discovery failed.')
+    } finally { setBusy(false) }
+  }
 
   const control = async (action: 'start' | 'pause' | 'stop') => {
     setBusy(true); setNotice('')
@@ -92,6 +110,24 @@ export default function RecruitmentPage() {
             ['Applications sent', data.counts.applied],
             ['Needs review', data.counts.needsReview],
           ].map(([label, value]) => <article className="glass recruitment-stat" key={label}><span>{label}</span><strong>{loading ? '—' : value}</strong></article>)}
+        </section>
+
+        <section className="glass recruitment-panel recruitment-jobs-panel">
+          <div className="recruitment-panel-head">
+            <div><span className="recruitment-label">DISCOVERY FEED</span><h2>Matched opportunities</h2></div>
+            <button className="btn btn--primary" disabled={busy || loading} onClick={() => void discover()}>Discover jobs</button>
+          </div>
+          {jobs.length === 0 ? <p className="recruitment-empty">No opportunities yet. Configure the job-source API keys and run discovery.</p> : (
+            <div className="recruitment-job-list">{jobs.map(job => <article className="recruitment-job" key={job.id}>
+              <div className="recruitment-job-main">
+                <a href={job.url} target="_blank" rel="noreferrer">{job.title}</a>
+                <span>{job.company} · {job.location || job.market}</span>
+                <small>{job.market} · {job.source === 'remotive' ? 'Remotive' : 'Adzuna'}</small>
+              </div>
+              <div className="recruitment-job-score"><strong>{job.match_score}%</strong><small>match</small></div>
+            </article>)}</div>
+          )}
+          <p className="recruitment-footnote">Listings link to their original source. Match scores are preliminary keyword estimates, not an AI assessment or an eligibility guarantee.</p>
         </section>
 
         <div className="recruitment-columns">
