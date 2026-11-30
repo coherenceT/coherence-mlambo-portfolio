@@ -3,17 +3,25 @@ import Nav from './components/Nav'
 import Footer from './components/Footer'
 import Home from './pages/Home'
 import ProjectPage from './pages/ProjectPage'
+import RecruitmentPage from './pages/RecruitmentPage'
 
 export default function App() {
   return (
     <>
-      <Nav />
       <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/work/:slug" element={<ProjectPage />} />
-        <Route path="*" element={<Home />} />
+        <Route path="/recruitment" element={<RecruitmentPage />} />
+        <Route path="*" element={
+          <>
+            <Nav />
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/work/:slug" element={<ProjectPage />} />
+              <Route path="*" element={<Home />} />
+            </Routes>
+            <Footer />
+          </>
+        } />
       </Routes>
-      <Footer />
     </>
   )
 }
