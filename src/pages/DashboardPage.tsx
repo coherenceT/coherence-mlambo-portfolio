@@ -235,7 +235,7 @@ export default function DashboardPage() {
               >
                 {ag.status === 'paused' ? '▶ Resume' : '⏸ Pause'}
               </button>
-              <button style={styles.btnAction} onClick={() => postAction('/api/dashboard/discover')}>
+              <button style={styles.btnAction} onClick={() => postAction('/api/dashboard/discover', { force: 'true' })}>
                 🔍 Discover
               </button>
               <button style={styles.btnAction} onClick={() => postAction('/api/dashboard/match')}>
