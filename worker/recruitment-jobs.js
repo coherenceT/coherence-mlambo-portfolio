@@ -14,7 +14,7 @@ const SKILLS = [
 ]
 const safeText = (value, max = 12000) => typeof value === 'string' ? value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : ''
 const safeUrl = (value) => {
-  try { const url = new URL(value); if (url.protocol === 'https:') return url.toString(); if (url.protocol === 'http:' && /(^|\\.)adzuna\\./i.test(url.hostname)) { url.protocol = 'https:'; return url.toString() } return '' } catch { return '' }
+  try { const url = new URL(value); if (url.protocol === 'https:') return url.toString(); if (url.protocol === 'http:' && url.hostname.split('.').includes('adzuna')) { url.protocol = 'https:'; return url.toString() } return '' } catch { return '' }
 }
 function scoreJob(job) {
   const text = (job.title + ' ' + job.description + ' ' + (job.tags || []).join(' ')).toLowerCase()
