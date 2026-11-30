@@ -1,4 +1,4 @@
-const TERMS = ['junior software developer', 'web developer', 'IT support', 'mobile application developer']
+const TERMS = ['developer', 'IT support']
 const COUNTRIES = [
   { code: 'za', market: 'South Africa' },
   { code: 'gb', market: 'United Kingdom & Europe' },
@@ -14,7 +14,7 @@ const SKILLS = [
 ]
 const safeText = (value, max = 12000) => typeof value === 'string' ? value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : ''
 const safeUrl = (value) => {
-  try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) ? url.toString() : '' } catch { return '' }
+  try { const url = new URL(value); return url.protocol === 'https:' ? url.toString() : '' } catch { return '' }
 }
 function scoreJob(job) {
   const text = (job.title + ' ' + job.description + ' ' + (job.tags || []).join(' ')).toLowerCase()
