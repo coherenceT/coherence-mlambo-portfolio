@@ -169,6 +169,7 @@ export default function RecruitmentPage() {
           </section>
           <section className="glass recruitment-panel">
             <div className="recruitment-panel-head"><div><span className="recruitment-label">CONNECTIONS</span><h2>Integrations</h2></div><a className="btn btn--primary" href="/api/recruitment/oauth/google/start">{data.integrations.gmail ? 'Reconnect Gmail' : 'Connect Gmail'}</a></div>
+            <p className="recruitment-footnote">Connect the Gmail mailbox you want to use. It can be different from your Cloudflare Access sign-in.</p>
             <ul className="recruitment-integrations">
               <li><span>Cloudflare Access</span><b className={data.integrations.access ? 'is-ready' : ''}>{data.integrations.access ? 'Connected' : 'Setup required'}</b></li>
               <li><span>Recruitment database</span><b className={data.integrations.database ? 'is-ready' : ''}>{data.integrations.database ? 'Connected' : 'Setup required'}</b></li>
