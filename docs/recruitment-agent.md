@@ -99,7 +99,7 @@ In Workers & Pages > `coherence-mlambo` > Settings > Variables and Secrets, add 
 
 ## Gmail OAuth and application drafts (implemented on feature branch)
 
-The Gmail integration uses Google's server-side OAuth 2.0 authorization-code flow with PKCE, an expiring single-use state value, and offline access. The requested scopes are `openid`, `email`, and `https://www.googleapis.com/auth/gmail.compose`. The Gmail compose scope is used because the workflow must create reviewable drafts before any sending is enabled. The connected Google email must match the authenticated Cloudflare Access email.
+The Gmail integration uses Google's server-side OAuth 2.0 authorization-code flow with PKCE, an expiring single-use state value, and offline access. The requested scopes are `openid`, `email`, and `https://www.googleapis.com/auth/gmail.compose`. The Gmail compose scope is used because the workflow must create reviewable drafts before any sending is enabled. The connected Google email may differ from the authenticated Cloudflare Access email. Cloudflare Access controls dashboard access; Google OAuth independently controls the connected Gmail mailbox.
 
 ### Google Cloud setup
 
@@ -138,7 +138,7 @@ This creates short-lived OAuth state storage, the encrypted Gmail connection rec
 
 ### Connect Gmail and test drafts
 
-After deploying the feature branch and adding the secrets, sign in to Cloudflare Access and open the Recruitment dashboard. Choose **Connect Gmail** and approve the requested permissions. The connected Google account must be the same email address used for Cloudflare Access.
+After deploying the feature branch and adding the secrets, sign in to Cloudflare Access and open the Recruitment dashboard. Choose **Connect Gmail** and approve the requested permissions. Choose the Gmail account you want the agent to use. It can be different from your Cloudflare Access login; the Access identity remains the dashboard operator and audit-log actor.
 
 The dashboard can then create Gmail drafts for jobs that have:
 - an AI match score of at least 65;
