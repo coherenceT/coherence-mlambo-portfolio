@@ -52,7 +52,7 @@ async function fetchAdzuna(country, term, env) {
   if (!response.ok) throw new Error(`Adzuna ${country.code} returned HTTP ${response.status}`)
   const data = await response.json()
   return (data.results || []).map(item => ({
-    source: 'adzuna', sourceId: item.id, url: item.redirect_url, title: item.title,
+    source: 'adzuna-' + country.code, sourceId: item.id, url: item.redirect_url, title: item.title,
     company: item.company?.display_name || 'Undisclosed employer',
     location: item.location?.display_name || country.market, market: country.market,
     description: item.description, type: [item.contract_time, item.contract_type].filter(Boolean).join(' · '),
