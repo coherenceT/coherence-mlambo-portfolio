@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-type Job = { id: string; source: string; url: string; title: string; company: string; location: string; market: string; employment_type: string; salary_text: string; match_score: number; status: string; discovered_at: string }
+type Job = { id: string; source: string; url: string; title: string; company: string; location: string; market: string; employment_type: string; salary_text: string; match_score: number; status: string; eligibility_status: string; discovered_at: string }
 
 type Overview = {
   ok: boolean
@@ -8,7 +8,7 @@ type Overview = {
   agent: { status: 'paused' | 'running' | 'stopped'; dailyLimit: number; sentToday: number }
   counts: { discovered: number; shortlisted: number; applied: number; needsReview: number }
   markets: string[]
-  integrations: { gmail: boolean; database: boolean; access: boolean }
+  integrations: { gmail: boolean; gmailEmail?: string | null; database: boolean; access: boolean; jobSources?: boolean; workersAI?: boolean }
 }
 
 const initial: Overview = {
@@ -25,6 +25,7 @@ export default function RecruitmentPage() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [jobs, setJobs] = useState<Job[]>([])
+  const [draftBusyJob, setDraftBusyJob] = useState('')
 
   const refresh = useCallback(async () => {
     try {
@@ -56,6 +57,24 @@ export default function RecruitmentPage() {
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Job discovery failed.')
     } finally { setBusy(false) }
+  }
+
+  const createDraft = async (job: Job) => {
+    const recipientEmail = window.prompt('Enter the employer or recruiter application email address for this vacancy:')
+    if (!recipientEmail) return
+    setDraftBusyJob(job.id); setNotice('')
+    try {
+      const response = await fetch('/api/recruitment/applications/draft', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jobId: job.id, recipientEmail }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not create the Gmail draft.')
+      setNotice('Gmail draft created for ' + result.recipient + '. It is saved in Drafts and has NOT been sent. Attach your CV PDF before sending.')
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not create the Gmail draft.')
+    } finally { setDraftBusyJob('') }
   }
 
   const matchJobs = async () => {
@@ -107,7 +126,7 @@ export default function RecruitmentPage() {
           <div>
             <span className="recruitment-label">AGENT STATUS</span>
             <h2><i className={`status-dot status-${data.agent.status}`} />{loading ? 'Connecting…' : data.agent.status.toUpperCase()}</h2>
-            <p>Live sending remains disabled until the database, Gmail and job-source integrations are configured.</p>
+            <p>Automatic sending is locked. Connect Gmail to create reviewable drafts; no email is sent by the draft workflow.</p>
           </div>
           <div className="recruitment-actions">
             <button className="btn btn--primary" disabled={busy || loading || !data.configured} onClick={() => void control('start')}>Start agent</button>
@@ -137,10 +156,10 @@ export default function RecruitmentPage() {
                 <span>{job.company} · {job.location || job.market}</span>
                 <small>{job.market} · <a href={job.source === 'remotive' ? 'https://remotive.com/remote-jobs' : job.source.endsWith('-za') ? 'https://www.adzuna.co.za' : job.source.endsWith('-gb') ? 'https://www.adzuna.co.uk' : job.source.endsWith('-us') ? 'https://www.adzuna.com' : job.source.endsWith('-de') ? 'https://www.adzuna.de' : job.source.endsWith('-fr') ? 'https://www.adzuna.fr' : 'https://www.adzuna.nl'} target="_blank" rel="noreferrer">{job.source === 'remotive' ? 'Remotive source' : 'Adzuna source'}</a></small>
               </div>
-              <div className="recruitment-job-score"><strong>{job.match_score}%</strong><small>match</small></div>
+              <div className="recruitment-job-score"><strong>{job.match_score}%</strong><small>match</small>{job.match_score >= 65 && job.eligibility_status === 'likely_eligible' && data.integrations.gmail && <button className="btn btn--ghost btn--sm" disabled={Boolean(draftBusyJob)} onClick={() => void createDraft(job)}>{draftBusyJob === job.id ? 'Creating…' : 'Create Gmail draft'}</button>}</div>
             </article>)}</div>
           )}
-          <p className="recruitment-footnote">Listings link to their original source. Match scores are preliminary keyword estimates, not an AI assessment or an eligibility guarantee.</p>
+          <p className="recruitment-footnote">Listings link to their original source. Drafts are created only for AI-matched roles marked likely eligible. Draft creation never sends email; attach your CV and review every detail yourself.</p>
         </section>
 
         <div className="recruitment-columns">
@@ -149,11 +168,11 @@ export default function RecruitmentPage() {
             <ul className="recruitment-markets">{data.markets.map(market => <li key={market}><span>{market}</span><small>Planned</small></li>)}</ul>
           </section>
           <section className="glass recruitment-panel">
-            <div className="recruitment-panel-head"><div><span className="recruitment-label">CONNECTIONS</span><h2>Integrations</h2></div></div>
+            <div className="recruitment-panel-head"><div><span className="recruitment-label">CONNECTIONS</span><h2>Integrations</h2></div><a className="btn btn--primary" href="/api/recruitment/oauth/google/start">{data.integrations.gmail ? 'Reconnect Gmail' : 'Connect Gmail'}</a></div>
             <ul className="recruitment-integrations">
               <li><span>Cloudflare Access</span><b className={data.integrations.access ? 'is-ready' : ''}>{data.integrations.access ? 'Connected' : 'Setup required'}</b></li>
               <li><span>Recruitment database</span><b className={data.integrations.database ? 'is-ready' : ''}>{data.integrations.database ? 'Connected' : 'Setup required'}</b></li>
-              <li><span>Gmail OAuth</span><b className={data.integrations.gmail ? 'is-ready' : ''}>{data.integrations.gmail ? 'Connected' : 'Setup required'}</b></li>
+              <li><span>Gmail OAuth</span><b className={data.integrations.gmail ? 'is-ready' : ''}>{data.integrations.gmail ? 'Connected · ' + data.integrations.gmailEmail : 'Setup required'}</b></li>
             </ul>
           </section>
         </div>
