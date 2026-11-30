@@ -28,7 +28,7 @@ async function encryptionKey(env) {
   if (!env.GOOGLE_TOKEN_ENCRYPTION_KEY) throw new Error('Missing GOOGLE_TOKEN_ENCRYPTION_KEY Worker secret.');
   const raw = unb64url(env.GOOGLE_TOKEN_ENCRYPTION_KEY);
   if (raw.length !== 32) throw new Error('GOOGLE_TOKEN_ENCRYPTION_KEY must be a base64url-encoded 32-byte key.');
-  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
 async function encryptToken(token, env) {
   const iv = random(12), key = await encryptionKey(env);

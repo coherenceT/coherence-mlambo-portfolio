@@ -120,16 +120,21 @@ async function recruitment(request, env, ctx) {
       return json({ ok: true, ...result })
     }
     if (subpath === '/applications/auto-draft' && request.method === 'POST') {
-      const syncResult = await syncPendingDrafts(db, env)
-      const draftResult = await autoDraftForShortlisted(db, env)
-      await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)')
-        .bind(identity, 'auto_draft_applications', JSON.stringify({ sync: syncResult, autoDraft: draftResult })).run()
-      return json({
-        ok: true,
-        message: `Synced ${syncResult.synced} existing drafts to Gmail. Created ${draftResult.drafted} new drafts for shortlisted jobs.`,
-        synced: syncResult.synced,
-        drafted: draftResult.drafted,
-      })
+      try {
+        const syncResult = await syncPendingDrafts(db, env)
+        const draftResult = await autoDraftForShortlisted(db, env)
+        await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)')
+          .bind(identity, 'auto_draft_applications', JSON.stringify({ sync: syncResult, autoDraft: draftResult })).run()
+        return json({
+          ok: true,
+          message: `Synced ${syncResult.synced} existing drafts to Gmail. Created ${draftResult.drafted} new drafts for shortlisted jobs.`,
+          synced: syncResult.synced,
+          drafted: draftResult.drafted,
+        })
+      } catch (err) {
+        console.error('auto-draft failed', err)
+        return json({ ok: false, error: 'Auto-draft failed: ' + (err.message || String(err)) }, 500)
+      }
     }
     if (subpath === '/overview' && request.method === 'GET') {
       const [settings, jobs, applications, today, gmail] = await Promise.all([
@@ -199,7 +204,7 @@ async function recruitment(request, env, ctx) {
     return json({ ok: false, error: 'Not found.' }, 404)
   } catch (error) {
     console.error('recruitment request failed', error)
-    return json({ ok: false, error: 'Recruitment service unavailable.' }, 500)
+    return json({ ok: false, error: error.message || 'Recruitment service unavailable.' }, 500)
   }
 }
 
