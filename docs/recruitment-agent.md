@@ -25,3 +25,24 @@ A private recruitment workspace added alongside the public portfolio. The initia
 ## Not yet active
 
 Job-board connectors, ranking/model provider, CV/cover-letter generation, Gmail OAuth/send, scheduled discovery and actual application submission are not enabled in this scaffold. Start is intentionally rejected until a future worker implementation verifies all required services. Do not set the agent to running manually in D1.
+
+## Job discovery
+
+The discovery endpoint uses official APIs rather than scraping job-board pages:
+
+- **Adzuna**: register for an app ID and key at https://developer.adzuna.com/overview. Add `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` as Worker secrets. The first connector searches South Africa (ZA), UK (GB), USA (US), Germany (DE), France (FR) and the Netherlands (NL). Adzuna requires API credentials and has its own rate limits; follow its attribution and terms. See https://developer.adzuna.com/docs/search.
+- **Remotive**: public remote-jobs API. Listings must link to the original Remotive URL and identify Remotive as the source. The API is delayed by 24 hours and its documentation advises no more than four requests per day. The current implementation runs once per day and shows source attribution. See https://remotive.com/remote-jobs/api.
+
+Apply migrations in order: `0001_recruitment.sql`, `0002_recruitment_sources.sql`, then `0003_recruitment_ai_matching.sql`.
+
+The first discovery run is manual. It is limited to one completed run per UTC day to respect source usage guidance. Job listings are stored privately and linked to their original source.
+
+## AI matching
+
+The dashboard's **AI match jobs** action uses a Cloudflare Workers AI binding and `@cf/meta/llama-3.1-8b-instruct`. The candidate profile in `worker/recruitment-ai.js` is a factual seed based on the portfolio and available CV information. It does not claim completed degree status or assume foreign work authorisation. Scores are decision support only; visa/work-authorisation and other eligibility questions remain for manual review.
+
+Workers AI requires the `[ai]` binding in Wrangler (already declared in `wrangler.toml`) and an enabled Workers AI account. Model usage can incur charges; check Cloudflare's current pricing and limits before running repeated matching jobs. See https://developers.cloudflare.com/workers-ai/configuration/bindings/.
+
+## Google Gmail OAuth (next integration)
+
+Gmail is not yet connected to the Worker. The ChatGPT Gmail connector, if connected, is separate from Worker OAuth. The Worker integration needs a Google Cloud OAuth client, an authorised redirect URI on the deployed Worker, and secrets stored in Cloudflare (never in Git). Use the narrow `gmail.send` scope for sending. OAuth consent-screen publishing/testing requirements may apply to personal Gmail accounts.
