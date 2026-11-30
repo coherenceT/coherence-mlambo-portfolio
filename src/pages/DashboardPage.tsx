@@ -130,6 +130,19 @@ export default function DashboardPage() {
     setTimeout(() => setNotice(null), 6000)
   }
 
+  const handleDraftApplication = (jobId: string, company: string) => {
+    const cleanCompany = company.toLowerCase().replace(/[^a-z0-9]/g, '') || 'company'
+    const recipient = window.prompt(
+      `Create tailored Gmail application draft for ${company}.\nEnter recipient / HR email:`,
+      `careers@${cleanCompany}.com`
+    )
+    if (!recipient) return
+    postAction('/api/dashboard/applications/draft', {
+      jobId,
+      recipientEmail: recipient.trim(),
+    })
+  }
+
   // Filtered jobs
   const filteredJobs = jobs.filter(j => {
     const statusOk =
@@ -225,8 +238,11 @@ export default function DashboardPage() {
               <button style={styles.btnAction} onClick={() => postAction('/api/dashboard/discover')}>
                 🔍 Discover
               </button>
-              <button style={{ ...styles.btnAction, ...styles.btnPrimary }} onClick={() => postAction('/api/dashboard/match')}>
+              <button style={styles.btnAction} onClick={() => postAction('/api/dashboard/match')}>
                 🤖 AI Match
+              </button>
+              <button style={{ ...styles.btnAction, ...styles.btnPrimary }} onClick={() => postAction('/api/dashboard/applications/auto-draft')}>
+                📝 Auto-Draft Applications
               </button>
               <button style={styles.btnAction} onClick={() => postAction('/api/dashboard/report/test')}>
                 📧 Test Report
@@ -337,8 +353,22 @@ export default function DashboardPage() {
                       </td>
                       <td style={styles.td}>
                         <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                          <a href="/recruitment" style={styles.actionBtn}>Apply</a>
-                          <a href={job.url} target="_blank" rel="noopener noreferrer" style={styles.actionBtnGhost}>View</a>
+                          <button
+                            style={styles.actionBtn}
+                            onClick={() => handleDraftApplication(job.id, job.company)}
+                            title="Create tailored application draft in your Gmail account"
+                          >
+                            Draft
+                          </button>
+                          <a
+                            href={job.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={styles.actionBtnGhost}
+                            title="Open original job posting"
+                          >
+                            View ↗
+                          </a>
                         </div>
                       </td>
                     </tr>

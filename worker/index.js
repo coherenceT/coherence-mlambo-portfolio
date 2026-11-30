@@ -1,6 +1,6 @@
 import { discoverJobs, listJobs } from './recruitment-jobs.js'
 import { matchJobs } from './recruitment-ai.js'
-import { googleOAuthStart, googleOAuthCallback, gmailConnectionStatus, createApplicationDraft, sendApplicationDraft } from './recruitment-gmail.js'
+import { googleOAuthStart, googleOAuthCallback, gmailConnectionStatus, createApplicationDraft, sendApplicationDraft, syncPendingDrafts, autoDraftForShortlisted } from './recruitment-gmail.js'
 import { handleMcp } from './mcp.js'
 import { sendDailyReport, sendWeeklyReport, shouldSendDailyReport, shouldSendWeeklyReport } from './recruitment-reports.js'
 /**
@@ -118,6 +118,18 @@ async function recruitment(request, env, ctx) {
       try { payload = await request.json() } catch { return json({ ok: false, error: 'Invalid JSON.' }, 400) }
       const result = await sendApplicationDraft(db, env, { applicationId: clean(payload.applicationId, 80), actor: identity })
       return json({ ok: true, ...result })
+    }
+    if (subpath === '/applications/auto-draft' && request.method === 'POST') {
+      const syncResult = await syncPendingDrafts(db, env)
+      const draftResult = await autoDraftForShortlisted(db, env)
+      await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)')
+        .bind(identity, 'auto_draft_applications', JSON.stringify({ sync: syncResult, autoDraft: draftResult })).run()
+      return json({
+        ok: true,
+        message: `Synced ${syncResult.synced} existing drafts to Gmail. Created ${draftResult.drafted} new drafts for shortlisted jobs.`,
+        synced: syncResult.synced,
+        drafted: draftResult.drafted,
+      })
     }
     if (subpath === '/overview' && request.method === 'GET') {
       const [settings, jobs, applications, today, gmail] = await Promise.all([
@@ -307,11 +319,18 @@ export default {
     const hour = scheduledDate.getUTCHours()
     const day = scheduledDate.getUTCDay() // 0 = Sunday
 
-    // 06:00 UTC — daily job discovery
+    // 06:00 UTC — daily job discovery, AI match & auto-drafting (08:00 SAST)
     if (hour === 6) {
       try {
         const result = await discoverJobs(db, env)
         console.log('Cron discovery complete:', JSON.stringify(result))
+        if (env.AI) {
+          const matchResult = await matchJobs(db, env)
+          console.log('Cron AI match complete:', JSON.stringify(matchResult))
+        }
+        const syncResult = await syncPendingDrafts(db, env)
+        const draftResult = await autoDraftForShortlisted(db, env)
+        console.log('Cron auto-draft complete:', JSON.stringify({ sync: syncResult, draft: draftResult }))
       } catch (e) {
         console.error('Cron discovery failed:', e)
       }

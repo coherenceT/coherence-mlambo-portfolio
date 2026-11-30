@@ -258,3 +258,70 @@ export async function sendApplicationDraft(db, env, { applicationId, actor }) {
     throw new Error('Gmail did not confirm the result. This application is locked to prevent a duplicate send. Check Gmail Sent before taking any further action.');
   }
 }
+
+export async function syncPendingDrafts(db, env) {
+  const connection = await gmailConnectionStatus(db);
+  if (!connection.connected) return { synced: 0, error: 'Gmail not connected' };
+  const rows = await db.prepare("SELECT id, job_id, cover_letter, recipient_email FROM recruitment_applications WHERE status = 'draft_pending_gmail'").all();
+  const pending = rows.results || [];
+  let synced = 0;
+  const { token } = await accessToken(db, env);
+  for (const app of pending) {
+    try {
+      const job = await db.prepare("SELECT title, company FROM recruitment_jobs WHERE id = ?").bind(app.job_id).first();
+      const subject = 'Application: ' + safeHeader(job?.title || 'Developer') + ' - Coherence Mlambo';
+      const mime = [
+        'To: ' + safeHeader(app.recipient_email),
+        'Subject: =?UTF-8?B?' + btoa(unescape(encodeURIComponent(subject))) + '?=',
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: 8bit', '', app.cover_letter,
+      ].join('\r\n');
+      const raw = b64url(enc.encode(mime));
+      const response = await fetch(GMAIL_API + '/drafts', {
+        method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify({ message: { raw } }),
+      });
+      const result = await response.json();
+      if (response.ok && result.id) {
+        await db.prepare("UPDATE recruitment_applications SET status = 'draft', gmail_draft_id = ?, gmail_message_id = ?, updated_at = datetime('now') WHERE id = ?")
+          .bind(result.id, result.message?.id || null, app.id).run();
+        synced++;
+      }
+    } catch (e) {
+      console.error('Failed to sync draft', app.id, e);
+    }
+  }
+  return { synced, total: pending.length };
+}
+
+export async function autoDraftForShortlisted(db, env) {
+  const connection = await gmailConnectionStatus(db);
+  if (!connection.connected) return { drafted: 0, error: 'Gmail not connected' };
+  const shortlisted = await db.prepare(`
+    SELECT j.id, j.title, j.company, j.location, j.market, j.description, j.match_score, j.eligibility_status, j.url
+    FROM recruitment_jobs j
+    LEFT JOIN recruitment_applications a ON a.job_id = j.id
+    WHERE j.status = 'shortlisted' AND a.id IS NULL
+    LIMIT 10
+  `).all();
+  const jobs = shortlisted.results || [];
+  let drafted = 0;
+  for (const job of jobs) {
+    const emailMatch = (job.description || '').match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+    const cleanCompany = (job.company || 'company').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const recipient = emailMatch ? emailMatch[0] : `careers@${cleanCompany || 'company'}.com`;
+    try {
+      await createApplicationDraft(db, env, {
+        jobId: job.id,
+        recipient,
+        actor: 'system',
+        overrideReview: true,
+      });
+      drafted++;
+    } catch (e) {
+      console.error('Failed to auto-draft for job', job.id, e);
+    }
+  }
+  return { drafted, total: jobs.length };
+}
