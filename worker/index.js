@@ -1,5 +1,6 @@
 import { discoverJobs, listJobs } from './recruitment-jobs.js'
 import { matchJobs } from './recruitment-ai.js'
+import { googleOAuthStart, googleOAuthCallback, gmailConnectionStatus, createApplicationDraft, sendApplicationDraft } from './recruitment-gmail.js'
 /**
  * Portfolio Worker plus a Cloudflare Access-protected recruitment workspace.
  * Recruitment endpoints require Access JWT validation and a dedicated RECRUITMENT_DB binding.
@@ -91,19 +92,37 @@ async function recruitment(request, env, ctx) {
   const db = env.RECRUITMENT_DB
   const url = new URL(request.url)
   try {
+    const identity = clean(request.headers.get('cf-access-authenticated-user-email') || '', 180)
+    if (!identity) return json({ ok: false, error: 'Could not identify the authenticated Access user.' }, 403)
+    if (url.pathname === '/api/recruitment/oauth/google/start' && request.method === 'GET') return googleOAuthStart(request, env, db, identity)
+    if (url.pathname === '/api/recruitment/oauth/google/callback' && request.method === 'GET') return googleOAuthCallback(request, env, db, identity)
+    if (url.pathname === '/api/recruitment/gmail/status' && request.method === 'GET') return json({ ok: true, gmail: await gmailConnectionStatus(db) })
+    if (url.pathname === '/api/recruitment/applications/draft' && request.method === 'POST') {
+      let payload
+      try { payload = await request.json() } catch { return json({ ok: false, error: 'Invalid JSON.' }, 400) }
+      const result = await createApplicationDraft(db, env, { jobId: clean(payload.jobId, 80), recipient: clean(payload.recipientEmail, 180), actor: identity })
+      return json({ ok: true, ...result }, 201)
+    }
+    if (url.pathname === '/api/recruitment/applications/send' && request.method === 'POST') {
+      let payload
+      try { payload = await request.json() } catch { return json({ ok: false, error: 'Invalid JSON.' }, 400) }
+      const result = await sendApplicationDraft(db, env, { applicationId: clean(payload.applicationId, 80), actor: identity })
+      return json({ ok: true, ...result })
+    }
     if (url.pathname === '/api/recruitment/overview' && request.method === 'GET') {
-      const [settings, jobs, applications, today] = await Promise.all([
+      const [settings, jobs, applications, today, gmail] = await Promise.all([
         db.prepare('SELECT agent_status, daily_limit FROM recruitment_settings WHERE id = 1').first(),
         db.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'shortlisted' THEN 1 ELSE 0 END) AS shortlisted FROM recruitment_jobs").first(),
         db.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'needs_review' THEN 1 ELSE 0 END) AS needs_review FROM recruitment_applications").first(),
-        db.prepare("SELECT COUNT(*) AS total FROM recruitment_applications WHERE status = 'sent' AND date(submitted_at) = date('now')").first(),
+        db.prepare("SELECT sent_count AS total FROM recruitment_submission_days WHERE day_utc = date('now')").first(),
+        gmailConnectionStatus(db),
       ])
       return json({
-        ok: true, configured: false,
+        ok: true, configured: Boolean(gmail.connected && env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY && env.AI),
         agent: { status: settings?.agent_status || 'paused', dailyLimit: Math.min(50, settings?.daily_limit || 50), sentToday: today?.total || 0 },
         counts: { discovered: jobs?.total || 0, shortlisted: jobs?.shortlisted || 0, applied: applications?.total || 0, needsReview: applications?.needs_review || 0 },
         markets: ['South Africa', 'Remote international', 'United Kingdom & Europe', 'United States'],
-        integrations: { gmail: false, database: true, access: true },
+        integrations: { gmail: Boolean(gmail.connected), gmailEmail: gmail.email, database: true, access: true, jobSources: Boolean(env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY), workersAI: Boolean(env.AI) },
       })
     }
     if (url.pathname === '/api/recruitment/jobs' && request.method === 'GET') {
@@ -112,12 +131,10 @@ async function recruitment(request, env, ctx) {
     }
     if (url.pathname === '/api/recruitment/match' && request.method === 'POST') {
       const result = await matchJobs(db, env)
-      const identity = clean(request.headers.get('cf-access-authenticated-user-email') || 'cloudflare-access-user', 180)
       await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)').bind(identity, 'ai_match_jobs', JSON.stringify(result)).run()
       return json({ ok: true, ...result })
     }
     if (url.pathname === '/api/recruitment/discover' && request.method === 'POST') {
-      const identity = clean(request.headers.get('cf-access-authenticated-user-email') || 'cloudflare-access-user', 180)
       const result = await discoverJobs(db, env)
       await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)').bind(identity, 'discover_jobs', JSON.stringify(result)).run()
       return json({ ok: true, ...result }, result.limited ? 429 : 200)
@@ -127,9 +144,8 @@ async function recruitment(request, env, ctx) {
       try { payload = await request.json() } catch { return json({ ok: false, error: 'Invalid JSON.' }, 400) }
       const action = clean(payload.action, 20)
       if (!['start', 'pause', 'stop'].includes(action)) return json({ ok: false, error: 'Unknown control action.' }, 400)
-      if (action === 'start') return json({ ok: false, error: 'Agent cannot start yet: job discovery, CV matching, Gmail OAuth and submission safeguards must be configured and tested first.' }, 409)
+      if (action === 'start') return json({ ok: false, error: 'Automatic mode remains locked. Gmail OAuth, draft testing, verified CV attachment, scheduler and separate explicit send authorisation must all be completed first.' }, 409)
       const status = action === 'pause' ? 'paused' : 'stopped'
-      const identity = clean(request.headers.get('cf-access-authenticated-user-email') || 'cloudflare-access-user', 180)
       await db.prepare("UPDATE recruitment_settings SET agent_status = ?, updated_at = datetime('now') WHERE id = 1").bind(status).run()
       await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)').bind(identity, action, JSON.stringify({ status })).run()
       return json({ ok: true, message: 'Agent ' + status + '.', status })
