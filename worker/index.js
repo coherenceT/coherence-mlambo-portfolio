@@ -115,8 +115,8 @@ async function recruitment(request, env, ctx) {
       const [settings, jobs, applications, today, gmail] = await Promise.all([
         db.prepare('SELECT agent_status, daily_limit FROM recruitment_settings WHERE id = 1').first(),
         db.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'shortlisted' THEN 1 ELSE 0 END) AS shortlisted FROM recruitment_jobs").first(),
-        db.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'needs_review' THEN 1 ELSE 0 END) AS needs_review FROM recruitment_applications").first(),
-        db.prepare("SELECT sent_count AS total FROM recruitment_submission_days WHERE day_utc = date('now')").first(),
+        db.prepare("SELECT SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS total, SUM(CASE WHEN status IN ('needs_review', 'draft_failed', 'send_unknown') THEN 1 ELSE 0 END) AS needs_review FROM recruitment_applications").first(),
+        db.prepare('SELECT sent_count AS total FROM recruitment_submission_days WHERE day_sa = ?').bind(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())).first(),
         gmailConnectionStatus(db),
       ])
       return json({
