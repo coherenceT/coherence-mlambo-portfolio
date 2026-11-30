@@ -1,80 +1,39 @@
 /**
- * Cloudflare Worker for the portfolio.
- *  - POST /api/contact  → validates and stores the enquiry (D1 when bound)
- *  - everything else    → static assets from the build
+ * Portfolio Worker plus a Cloudflare Access-protected recruitment workspace.
+ * Recruitment endpoints require Access JWT validation and a dedicated RECRUITMENT_DB binding.
  */
-
-const json = (body, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-    },
-  })
-
-const clean = (value, max) =>
-  typeof value === 'string' ? value.trim().slice(0, max) : ''
-
+const json = (body, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+})
+const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : ''
 const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)
-
 let schemaReady = false
+let accessKeysCache
 
 async function ensureSchema(db) {
   if (schemaReady) return
-  await db
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS messages (
-         id INTEGER PRIMARY KEY AUTOINCREMENT,
-         name TEXT NOT NULL,
-         email TEXT NOT NULL,
-         type TEXT,
-         message TEXT NOT NULL,
-         created_at TEXT NOT NULL DEFAULT (datetime('now'))
-       )`,
-    )
-    .run()
+  await db.prepare(`CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL,
+    type TEXT, message TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`).run()
   schemaReady = true
 }
 
 async function handleContact(request, env) {
   if (request.method !== 'POST') return json({ ok: false, error: 'Method not allowed' }, 405)
-
   const origin = request.headers.get('origin')
-  if (origin && new URL(origin).host !== new URL(request.url).host) {
-    return json({ ok: false, error: 'Forbidden origin' }, 403)
-  }
-
+  if (origin && new URL(origin).host !== new URL(request.url).host) return json({ ok: false, error: 'Forbidden origin' }, 403)
   let payload
-  try {
-    payload = await request.json()
-  } catch {
-    return json({ ok: false, error: 'Invalid JSON' }, 400)
-  }
-
-  const name = clean(payload.name, 120)
-  const email = clean(payload.email, 180)
-  const type = clean(payload.type, 80)
-  const message = clean(payload.message, 4000)
-
+  try { payload = await request.json() } catch { return json({ ok: false, error: 'Invalid JSON' }, 400) }
+  const name = clean(payload.name, 120), email = clean(payload.email, 180)
+  const type = clean(payload.type, 80), message = clean(payload.message, 4000)
   if (name.length < 2) return json({ ok: false, error: 'Please add your name.' }, 400)
   if (!isEmail(email)) return json({ ok: false, error: 'Please add a valid email address.' }, 400)
   if (message.length < 10) return json({ ok: false, error: 'Please add a little more detail.' }, 400)
-
-  if (!env.DB) {
-    return json(
-      { ok: false, error: 'The message store is not configured yet.' },
-      503,
-    )
-  }
-
+  if (!env.DB) return json({ ok: false, error: 'The message store is not configured yet.' }, 503)
   try {
     await ensureSchema(env.DB)
-    await env.DB.prepare(
-      'INSERT INTO messages (name, email, type, message) VALUES (?, ?, ?, ?)',
-    )
-      .bind(name, email, type, message)
-      .run()
+    await env.DB.prepare('INSERT INTO messages (name, email, type, message) VALUES (?, ?, ?, ?)').bind(name, email, type, message).run()
     return json({ ok: true })
   } catch (error) {
     console.error('contact insert failed', error)
@@ -82,14 +41,94 @@ async function handleContact(request, env) {
   }
 }
 
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url)
+function getCookie(request, name) {
+  const cookies = request.headers.get('cookie') || ''
+  const item = cookies.split(';').map(part => part.trim()).find(part => part.startsWith(name + '='))
+  return item ? item.slice(name.length + 1) : ''
+}
+function decodeBase64Url(value) {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/')
+  const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '='))
+  return Uint8Array.from(binary, char => char.charCodeAt(0))
+}
+function decodeJwtPart(value) { return JSON.parse(new TextDecoder().decode(decodeBase64Url(value))) }
 
-    if (url.pathname === '/api/contact') {
-      return handleContact(request, env)
+async function verifyAccess(request, env) {
+  const domain = clean(env.ACCESS_TEAM_DOMAIN, 300).replace(/\/$/, '')
+  const audience = clean(env.ACCESS_AUD, 300)
+  const token = getCookie(request, 'CF_Authorization')
+  if (!domain || !audience || !token) return false
+  const parts = token.split('.')
+  if (parts.length !== 3) return false
+  try {
+    const header = decodeJwtPart(parts[0]), claims = decodeJwtPart(parts[1])
+    if (header.alg !== 'RS256' || claims.aud !== audience && !(Array.isArray(claims.aud) && claims.aud.includes(audience))) return false
+    const now = Math.floor(Date.now() / 1000)
+    if (typeof claims.exp !== 'number' || claims.exp <= now || (claims.nbf && claims.nbf > now)) return false
+    if (claims.iss !== domain && claims.iss !== domain + '/') return false
+    if (!accessKeysCache || accessKeysCache.expires < now) {
+      const response = await fetch(domain + '/cdn-cgi/access/certs')
+      if (!response.ok) return false
+      const body = await response.json()
+      accessKeysCache = { keys: body.public_certs || [], expires: now + 300 }
     }
+    const jwk = accessKeysCache.keys.find(key => key.kid === header.kid)
+    if (!jwk) return false
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'])
+    const signature = decodeBase64Url(parts[2])
+    const data = new TextEncoder().encode(parts[0] + '.' + parts[1])
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, signature, data)
+  } catch { return false }
+}
 
+async function recruitment(request, env, ctx) {
+  if (!(await verifyAccess(request, env))) return json({ ok: false, error: 'Cloudflare Access authentication required.' }, 401)
+  if (!env.RECRUITMENT_DB) return json({ ok: false, error: 'Recruitment database is not configured. Follow docs/recruitment-agent.md.' }, 503)
+  const db = env.RECRUITMENT_DB
+  const url = new URL(request.url)
+  try {
+    if (url.pathname === '/api/recruitment/overview' && request.method === 'GET') {
+      const [settings, jobs, applications, today] = await Promise.all([
+        db.prepare('SELECT agent_status, daily_limit FROM recruitment_settings WHERE id = 1').first(),
+        db.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'shortlisted' THEN 1 ELSE 0 END) AS shortlisted FROM recruitment_jobs").first(),
+        db.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'needs_review' THEN 1 ELSE 0 END) AS needs_review FROM recruitment_applications").first(),
+        db.prepare("SELECT COUNT(*) AS total FROM recruitment_applications WHERE status = 'sent' AND date(submitted_at) = date('now')").first(),
+      ])
+      return json({
+        ok: true, configured: false,
+        agent: { status: settings?.agent_status || 'paused', dailyLimit: Math.min(50, settings?.daily_limit || 50), sentToday: today?.total || 0 },
+        counts: { discovered: jobs?.total || 0, shortlisted: jobs?.shortlisted || 0, applied: applications?.total || 0, needsReview: applications?.needs_review || 0 },
+        markets: ['South Africa', 'Remote international', 'United Kingdom & Europe', 'United States'],
+        integrations: { gmail: false, database: true, access: true },
+      })
+    }
+    if (url.pathname === '/api/recruitment/control' && request.method === 'POST') {
+      let payload
+      try { payload = await request.json() } catch { return json({ ok: false, error: 'Invalid JSON.' }, 400) }
+      const action = clean(payload.action, 20)
+      if (!['start', 'pause', 'stop'].includes(action)) return json({ ok: false, error: 'Unknown control action.' }, 400)
+      if (action === 'start') return json({ ok: false, error: 'Agent cannot start yet: job discovery, CV matching, Gmail OAuth and submission safeguards must be configured and tested first.' }, 409)
+      const status = action === 'pause' ? 'paused' : 'stopped'
+      const identity = clean(request.headers.get('cf-access-authenticated-user-email') || 'cloudflare-access-user', 180)
+      await db.prepare("UPDATE recruitment_settings SET agent_status = ?, updated_at = datetime('now') WHERE id = 1").bind(status).run()
+      await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)').bind(identity, action, JSON.stringify({ status })).run()
+      return json({ ok: true, message: 'Agent ' + status + '.', status })
+    }
+    return json({ ok: false, error: 'Not found.' }, 404)
+  } catch (error) {
+    console.error('recruitment request failed', error)
+    return json({ ok: false, error: 'Recruitment service unavailable.' }, 500)
+  }
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url)
+    if (url.pathname === '/api/contact') return handleContact(request, env)
+    if (url.pathname.startsWith('/api/recruitment/')) return recruitment(request, env, ctx)
+    if (url.pathname === '/recruitment' || url.pathname.startsWith('/recruitment/')) {
+      if (!(await verifyAccess(request, env))) return new Response('Authentication required. Sign in through Cloudflare Access.', { status: 401, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
+    }
     return env.ASSETS.fetch(request)
   },
 }
