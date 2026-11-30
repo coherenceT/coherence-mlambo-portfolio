@@ -272,11 +272,13 @@ export default {
       return handleMcp(request, env, ctx)
     }
     if (url.pathname.startsWith('/api/recruitment/')) return recruitment(request, env, ctx)
-    if (url.pathname === '/recruitment' || url.pathname.startsWith('/recruitment/')) {
-      if (!(await verifyAccess(request, env))) return new Response('Authentication required. Sign in through Cloudflare Access.', { status: 401, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
-    }
     if (url.pathname === '/dashboard' || url.pathname.startsWith('/dashboard/')) {
-      if (!(await verifyAccess(request, env))) return new Response('Authentication required. Sign in through Cloudflare Access.', { status: 401, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
+      return Response.redirect(new URL('/recruitment', request.url).href, 302)
+    }
+    if (url.pathname === '/recruitment' || url.pathname.startsWith('/recruitment/')) {
+      if (!(await verifyAccess(request, env))) {
+        return new Response('Authentication required. Sign in through Cloudflare Access.', { status: 401, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
+      }
     }
     return env.ASSETS.fetch(request)
   },
