@@ -1,6 +1,7 @@
 import { discoverJobs, listJobs } from './recruitment-jobs.js'
 import { matchJobs } from './recruitment-ai.js'
 import { googleOAuthStart, googleOAuthCallback, gmailConnectionStatus, createApplicationDraft, sendApplicationDraft } from './recruitment-gmail.js'
+import { handleMcp } from './mcp.js'
 /**
  * Portfolio Worker plus a Cloudflare Access-protected recruitment workspace.
  * Recruitment endpoints require Access JWT validation and a dedicated RECRUITMENT_DB binding.
@@ -163,6 +164,9 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
     if (url.pathname === '/api/contact') return handleContact(request, env)
+    if (url.pathname === '/mcp' || url.pathname.startsWith('/api/mcp')) {
+      return handleMcp(request, env, ctx)
+    }
     if (url.pathname.startsWith('/api/recruitment/')) return recruitment(request, env, ctx)
     if (url.pathname === '/recruitment' || url.pathname.startsWith('/recruitment/')) {
       if (!(await verifyAccess(request, env))) return new Response('Authentication required. Sign in through Cloudflare Access.', { status: 401, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
