@@ -9,3 +9,5 @@ CREATE TABLE IF NOT EXISTS recruitment_source_runs (
   completed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_recruitment_source_runs_date ON recruitment_source_runs(run_date, status);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_recruitment_source_runs_daily_guard ON recruitment_source_runs(run_date) WHERE status IN ('running', 'completed');
