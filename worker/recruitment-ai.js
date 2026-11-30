@@ -1,8 +1,8 @@
 const CANDIDATE = {
   target: 'Junior / graduate web developer, application developer, mobile developer, frontend developer, or entry-level IT support roles.',
   education: [
-    'IIE Bachelor of Computer and Information Sciences in Application Development, Emeris, 2025-present; currently second year.',
-    'Higher Certificate in Mobile Application and Web Development, Varsity College, February-November 2024.',
+    'IIE Bachelor of Computer and Information Sciences in Application Development, Emeris Pietermaritzburg, February 2025-November 2027; currently second year.',
+    'Higher Certificate in Mobile Application and Web Development, February-November 2024.',
     'National Senior Certificate, Linpark High School, 2019-2023.',
   ],
   experience: [
