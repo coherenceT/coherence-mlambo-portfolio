@@ -1,3 +1,4 @@
+import { discoverJobs, listJobs } from './recruitment-jobs.js'
 /**
  * Portfolio Worker plus a Cloudflare Access-protected recruitment workspace.
  * Recruitment endpoints require Access JWT validation and a dedicated RECRUITMENT_DB binding.
@@ -101,6 +102,16 @@ async function recruitment(request, env, ctx) {
         markets: ['South Africa', 'Remote international', 'United Kingdom & Europe', 'United States'],
         integrations: { gmail: false, database: true, access: true },
       })
+    }
+    if (url.pathname === '/api/recruitment/jobs' && request.method === 'GET') {
+      const jobs = await listJobs(db, url)
+      return json({ ok: true, jobs })
+    }
+    if (url.pathname === '/api/recruitment/discover' && request.method === 'POST') {
+      const identity = clean(request.headers.get('cf-access-authenticated-user-email') || 'cloudflare-access-user', 180)
+      const result = await discoverJobs(db, env)
+      await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)').bind(identity, 'discover_jobs', JSON.stringify(result)).run()
+      return json({ ok: true, ...result }, result.limited ? 429 : 200)
     }
     if (url.pathname === '/api/recruitment/control' && request.method === 'POST') {
       let payload
