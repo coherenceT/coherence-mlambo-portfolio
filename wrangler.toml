@@ -14,3 +14,7 @@ not_found_handling = "single-page-application"
 binding = "DB"
 database_name = "portfolio-messages"
 database_id = "32d87227-467d-4f12-841c-a8a15b6a1912"
+
+# Cloudflare Workers AI for job-to-CV matching.
+[ai]
+binding = "AI"
