@@ -22,9 +22,15 @@ A private recruitment workspace added alongside the public portfolio. The initia
 - Hard maximum daily cap of 50 in the database schema.
 - Four target markets configured in the dashboard.
 
-## Not yet active
+## Current implementation status
 
-Job-board connectors, ranking/model provider, CV/cover-letter generation, Gmail OAuth/send, scheduled discovery and actual application submission are not enabled in this scaffold. Start is intentionally rejected until a future worker implementation verifies all required services. Do not set the agent to running manually in D1.
+- Adzuna and Remotive job discovery are implemented; discovery is manual and limited to one run per day.
+- Workers AI job matching is implemented; match scores and eligibility remain advisory.
+- Gmail OAuth and review-only Gmail draft creation are implemented on the feature branch described below.
+- A guarded draft-send endpoint and South African local-day 50-send counter are implemented, but sending remains locked unless two separate Worker secrets are explicitly enabled.
+- Fully automatic scheduled applications are not implemented. The dashboard Start control remains blocked until the CV attachment workflow, scheduled execution, full tests and explicit authorisation are completed.
+
+Do not set the agent to running manually in D1.
 
 ## Job discovery
 
