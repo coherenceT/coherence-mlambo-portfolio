@@ -659,7 +659,7 @@ async function executeTool(name, args, env, db, actor, role) {
     }
 
     case 'run_job_discovery': {
-      const result = await discoverJobs(db, env)
+      const result = await discoverJobs(db, env, Boolean(args?.force))
       await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)')
         .bind(actor, 'mcp_discover_jobs', JSON.stringify(result)).run()
 

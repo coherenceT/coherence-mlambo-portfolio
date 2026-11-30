@@ -26,3 +26,10 @@ migrations_dir = "migrations"
 # Cloudflare Workers AI for job-to-CV matching.
 [ai]
 binding = "AI"
+
+# Cron triggers (free plan: up to 5 crons)
+# Daily job discovery: 06:00 UTC = 08:00 SAST
+# Daily report:       16:00 UTC = 18:00 SAST
+# Weekly report:      16:30 UTC Sunday = 18:30 SAST Sunday
+[triggers]
+crons = ["0 6 * * *", "0 16 * * *", "30 16 * * SUN"]

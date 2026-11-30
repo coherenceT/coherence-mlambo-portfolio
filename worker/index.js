@@ -2,6 +2,7 @@ import { discoverJobs, listJobs } from './recruitment-jobs.js'
 import { matchJobs } from './recruitment-ai.js'
 import { googleOAuthStart, googleOAuthCallback, gmailConnectionStatus, createApplicationDraft, sendApplicationDraft } from './recruitment-gmail.js'
 import { handleMcp } from './mcp.js'
+import { sendDailyReport, sendWeeklyReport, shouldSendDailyReport, shouldSendWeeklyReport } from './recruitment-reports.js'
 /**
  * Portfolio Worker plus a Cloudflare Access-protected recruitment workspace.
  * Recruitment endpoints require Access JWT validation and a dedicated RECRUITMENT_DB binding.
@@ -128,6 +129,12 @@ async function recruitment(request, env, ctx) {
         integrations: { gmail: Boolean(gmail.connected), gmailEmail: gmail.email, database: true, access: true, jobSources: Boolean(env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY), workersAI: Boolean(env.AI) },
       })
     }
+    if (url.pathname === '/api/recruitment/applications' && request.method === 'GET') {
+      const rows = await db.prepare(
+        'SELECT a.id, a.job_id, a.status, a.recipient_email, a.gmail_draft_id, a.submitted_at, a.created_at, a.updated_at, j.title AS job_title, j.company FROM recruitment_applications a LEFT JOIN recruitment_jobs j ON a.job_id = j.id ORDER BY a.created_at DESC LIMIT 50'
+      ).all()
+      return json({ ok: true, applications: rows.results || [] })
+    }
     if (url.pathname === '/api/recruitment/jobs' && request.method === 'GET') {
       const jobs = await listJobs(db, url)
       return json({ ok: true, jobs })
@@ -138,7 +145,9 @@ async function recruitment(request, env, ctx) {
       return json({ ok: true, ...result })
     }
     if (url.pathname === '/api/recruitment/discover' && request.method === 'POST') {
-      const result = await discoverJobs(db, env)
+      let payload = {}
+      try { payload = await request.json() } catch {}
+      const result = await discoverJobs(db, env, Boolean(payload?.force))
       await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)').bind(identity, 'discover_jobs', JSON.stringify(result)).run()
       return json({ ok: true, ...result }, result.limited ? 429 : 200)
     }
@@ -266,6 +275,55 @@ export default {
     if (url.pathname === '/recruitment' || url.pathname.startsWith('/recruitment/')) {
       if (!(await verifyAccess(request, env))) return new Response('Authentication required. Sign in through Cloudflare Access.', { status: 401, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
     }
+    if (url.pathname === '/dashboard' || url.pathname.startsWith('/dashboard/')) {
+      if (!(await verifyAccess(request, env))) return new Response('Authentication required. Sign in through Cloudflare Access.', { status: 401, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
+    }
     return env.ASSETS.fetch(request)
+  },
+
+  async scheduled(event, env, ctx) {
+    const db = env.RECRUITMENT_DB
+    if (!db) return
+    const scheduledDate = new Date(event.scheduledTime)
+    const hour = scheduledDate.getUTCHours()
+    const day = scheduledDate.getUTCDay() // 0 = Sunday
+
+    // 06:00 UTC — daily job discovery
+    if (hour === 6) {
+      try {
+        const result = await discoverJobs(db, env)
+        console.log('Cron discovery complete:', JSON.stringify(result))
+      } catch (e) {
+        console.error('Cron discovery failed:', e)
+      }
+    }
+
+    // 16:00 UTC — daily email report (18:00 SAST)
+    if (hour === 16) {
+      try {
+        if (await shouldSendDailyReport(db)) {
+          const result = await sendDailyReport(db, env)
+          console.log('Daily report sent:', JSON.stringify(result))
+        } else {
+          console.log('Daily report already sent today, skipping.')
+        }
+      } catch (e) {
+        console.error('Daily report failed:', e)
+      }
+    }
+
+    // 16:30 UTC Sunday — weekly email report (18:30 SAST Sunday)
+    if (hour === 16 && day === 0) {
+      try {
+        if (await shouldSendWeeklyReport(db)) {
+          const result = await sendWeeklyReport(db, env)
+          console.log('Weekly report sent:', JSON.stringify(result))
+        } else {
+          console.log('Weekly report already sent this week, skipping.')
+        }
+      } catch (e) {
+        console.error('Weekly report failed:', e)
+      }
+    }
   },
 }

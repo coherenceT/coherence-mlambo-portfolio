@@ -4,11 +4,13 @@ import Footer from './components/Footer'
 import Home from './pages/Home'
 import ProjectPage from './pages/ProjectPage'
 import RecruitmentPage from './pages/RecruitmentPage'
+import DashboardPage from './pages/DashboardPage'
 
 export default function App() {
   return (
     <>
       <Routes>
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/recruitment" element={<RecruitmentPage />} />
         <Route path="*" element={
           <>
