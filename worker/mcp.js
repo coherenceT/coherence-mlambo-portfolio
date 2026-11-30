@@ -783,6 +783,19 @@ export async function handleMcp(request, env, ctx) {
       return new Response('Missing redirect_uri parameter.', { status: 400 })
     }
 
+    // Allow any ChatGPT, OpenAI, or localhost callback origin
+    let parsedRedirect
+    try { parsedRedirect = new URL(redirectUri) } catch {
+      return new Response('Invalid redirect_uri.', { status: 400 })
+    }
+    const allowedRedirectHosts = ['chatgpt.com', 'chat.openai.com', 'localhost', '127.0.0.1']
+    const redirectHostOk = allowedRedirectHosts.some(h =>
+      parsedRedirect.hostname === h || parsedRedirect.hostname.endsWith('.' + h)
+    )
+    if (!redirectHostOk) {
+      return new Response('redirect_uri host is not permitted.', { status: 400 })
+    }
+
     // Generate authorization code and store in D1
     const code = 'mcp_auth_' + crypto.randomUUID().replace(/-/g, '')
     const codeHash = await sha256(code)
@@ -854,6 +867,7 @@ export async function handleMcp(request, env, ctx) {
         token_type: 'Bearer',
         expires_in: 86400,
         scope: codeRow.scope || 'operator',
+        resource: 'https://coherence-mlambo.st10448252.workers.dev',
       })
     }
 
@@ -871,6 +885,7 @@ export async function handleMcp(request, env, ctx) {
         token_type: 'Bearer',
         expires_in: 86400,
         scope: 'operator',
+        resource: 'https://coherence-mlambo.st10448252.workers.dev',
       })
     }
 
@@ -889,7 +904,7 @@ export async function handleMcp(request, env, ctx) {
       status: 401,
       headers: {
         'content-type': 'application/json; charset=utf-8',
-        'WWW-Authenticate': 'Bearer realm="ChatGPT Recruitment MCP", error="invalid_token"',
+        'WWW-Authenticate': 'Bearer realm="Coherence Recruitment MCP", resource_metadata="https://coherence-mlambo.st10448252.workers.dev/.well-known/oauth-protected-resource", error="invalid_token"',
         'access-control-allow-origin': '*',
       },
     })

@@ -160,9 +160,104 @@ async function recruitment(request, env, ctx) {
   }
 }
 
+const WORKER_ORIGIN = 'https://coherence-mlambo.st10448252.workers.dev'
+const corsHeaders = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-allow-headers': 'Content-Type, Authorization',
+  'cache-control': 'no-store',
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
+
+    // ── CORS preflight for well-known + MCP routes ──────────────────────────
+    if (request.method === 'OPTIONS') {
+      if (url.pathname.startsWith('/.well-known') || url.pathname.startsWith('/api/mcp') || url.pathname === '/mcp') {
+        return new Response(null, { status: 204, headers: { ...corsHeaders, 'access-control-max-age': '86400' } })
+      }
+    }
+
+    // ── RFC 9728: OAuth Protected Resource Metadata ─────────────────────────
+    if (url.pathname === '/.well-known/oauth-protected-resource') {
+      return new Response(JSON.stringify({
+        resource: WORKER_ORIGIN,
+        authorization_servers: [WORKER_ORIGIN],
+        bearer_methods_supported: ['header'],
+        resource_documentation: `${WORKER_ORIGIN}/api/mcp/openapi.json`,
+        scopes_supported: ['operator', 'read_only'],
+      }), { status: 200, headers: { ...corsHeaders, 'content-type': 'application/json; charset=utf-8' } })
+    }
+
+    // ── RFC 8414: OAuth Authorization Server Metadata ───────────────────────
+    if (url.pathname === '/.well-known/oauth-authorization-server') {
+      return new Response(JSON.stringify({
+        issuer: WORKER_ORIGIN,
+        authorization_endpoint: `${WORKER_ORIGIN}/api/mcp/oauth/authorize`,
+        token_endpoint: `${WORKER_ORIGIN}/api/mcp/oauth/token`,
+        registration_endpoint: `${WORKER_ORIGIN}/api/mcp/oauth/register`,
+        token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
+        response_types_supported: ['code'],
+        grant_types_supported: ['authorization_code', 'client_credentials'],
+        code_challenge_methods_supported: ['S256'],
+        scopes_supported: ['operator', 'read_only'],
+        protected_resources: [WORKER_ORIGIN],
+        service_documentation: `${WORKER_ORIGIN}/api/mcp/openapi.json`,
+      }), { status: 200, headers: { ...corsHeaders, 'content-type': 'application/json; charset=utf-8' } })
+    }
+
+    // ── OpenID Connect Discovery alias (some clients try this) ──────────────
+    if (url.pathname === '/.well-known/openid-configuration') {
+      return new Response(JSON.stringify({
+        issuer: WORKER_ORIGIN,
+        authorization_endpoint: `${WORKER_ORIGIN}/api/mcp/oauth/authorize`,
+        token_endpoint: `${WORKER_ORIGIN}/api/mcp/oauth/token`,
+        registration_endpoint: `${WORKER_ORIGIN}/api/mcp/oauth/register`,
+        response_types_supported: ['code'],
+        grant_types_supported: ['authorization_code', 'client_credentials'],
+        code_challenge_methods_supported: ['S256'],
+        token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
+        scopes_supported: ['operator', 'read_only', 'openid'],
+      }), { status: 200, headers: { ...corsHeaders, 'content-type': 'application/json; charset=utf-8' } })
+    }
+
+    // ── RFC 7591: Dynamic Client Registration ───────────────────────────────
+    if (url.pathname === '/api/mcp/oauth/register' && request.method === 'POST') {
+      let body = {}
+      try { body = await request.json() } catch { body = {} }
+      const clientId = 'chatgpt-' + crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+      const redirectUris = Array.isArray(body.redirect_uris) ? body.redirect_uris : []
+      return new Response(JSON.stringify({
+        client_id: clientId,
+        client_name: typeof body.client_name === 'string' ? body.client_name.slice(0, 100) : 'ChatGPT',
+        redirect_uris: redirectUris,
+        grant_types: ['authorization_code'],
+        response_types: ['code'],
+        token_endpoint_auth_method: 'none',
+        scope: 'operator read_only',
+        client_id_issued_at: Math.floor(Date.now() / 1000),
+      }), { status: 201, headers: { ...corsHeaders, 'content-type': 'application/json; charset=utf-8' } })
+    }
+
+    // ── Client ID Metadata Document (RFC 9449 / OpenID Connect) ────────────
+    if (url.pathname.startsWith('/api/mcp/oauth/clients/')) {
+      const clientId = decodeURIComponent(url.pathname.replace('/api/mcp/oauth/clients/', ''))
+      return new Response(JSON.stringify({
+        client_id: clientId,
+        client_name: 'ChatGPT',
+        redirect_uris: [
+          'https://chatgpt.com/aip/g-*/oauth/callback',
+          'https://chat.openai.com/aip/g-*/oauth/callback',
+        ],
+        grant_types: ['authorization_code'],
+        response_types: ['code'],
+        token_endpoint_auth_method: 'none',
+        scope: 'operator read_only',
+      }), { status: 200, headers: { ...corsHeaders, 'content-type': 'application/json; charset=utf-8' } })
+    }
+
+    // ── MCP & recruitment routes ────────────────────────────────────────────
     if (url.pathname === '/api/contact') return handleContact(request, env)
     if (url.pathname === '/mcp' || url.pathname.startsWith('/api/mcp')) {
       return handleMcp(request, env, ctx)
