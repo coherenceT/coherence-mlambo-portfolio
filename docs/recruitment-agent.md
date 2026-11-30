@@ -89,3 +89,69 @@ Create an Adzuna developer account at https://developer.adzuna.com/ and activate
 ### 4. Worker secrets
 
 In Workers & Pages > `coherence-mlambo` > Settings > Variables and Secrets, add the secrets. You can also use `npx wrangler secret put SECRET_NAME` from the repository. Never paste credentials into this chat or commit them.
+
+
+## Gmail OAuth and application drafts (implemented on feature branch)
+
+The Gmail integration uses Google's server-side OAuth 2.0 authorization-code flow with PKCE, an expiring single-use state value, and offline access. The requested scopes are `openid`, `email`, and `https://www.googleapis.com/auth/gmail.compose`. The Gmail compose scope is used because the workflow must create reviewable drafts before any sending is enabled. The connected Google email must match the authenticated Cloudflare Access email.
+
+### Google Cloud setup
+
+1. In Google Cloud Console, create/select a project and enable the **Gmail API**.
+2. Configure Google Auth Platform branding and an External audience for this personal workspace. Add the Gmail account you will connect as a test user while the app is in Testing.
+3. Create an OAuth Client ID of type **Web application**.
+4. Add this exact authorised redirect URI:
+   `https://coherence-mlambo.st10448252.workers.dev/api/recruitment/oauth/google/callback`
+5. Do not commit or share the client secret. Store it as a Cloudflare Worker secret.
+
+### Cloudflare Worker secrets
+
+Add these under Workers & Pages > coherence-mlambo > Settings > Variables and Secrets:
+
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `GOOGLE_TOKEN_ENCRYPTION_KEY`
+
+Generate a fresh 32-byte encryption key locally (do not use a password or reuse another secret):
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+```
+
+Store the output directly as the `GOOGLE_TOKEN_ENCRYPTION_KEY` secret. The Worker encrypts the Gmail refresh token using AES-256-GCM before storing it in D1. The encryption key itself is not stored in D1 or Git.
+
+### Apply the new migration
+
+After this branch is merged, apply migration 0004 to the existing remote recruitment database:
+
+```bash
+npx wrangler d1 migrations apply recruitment-agent --remote
+```
+
+This creates short-lived OAuth state storage, the encrypted Gmail connection record, and the UTC daily submission counter. It also adds Gmail draft identifiers to application records.
+
+### Connect Gmail and test drafts
+
+After deploying the feature branch and adding the secrets, sign in to Cloudflare Access and open the Recruitment dashboard. Choose **Connect Gmail** and approve the requested permissions. The connected Google account must be the same email address used for Cloudflare Access.
+
+The dashboard can then create Gmail drafts for jobs that have:
+- an AI match score of at least 65;
+- an eligibility assessment of `likely_eligible`;
+- no existing application record.
+
+You must enter the employer's actual application email address. The draft is placed in Gmail Drafts and is **not sent**. The current draft implementation does not attach the PDF CV automatically; attach the reviewed CV manually before sending. Do not guess an employer email address from a job-board URL.
+
+### Sending safeguards
+
+A guarded send endpoint exists for a previously created draft, but it refuses to send unless both Worker secrets `APPLICATION_SENDING_ENABLED=true` and `APPLICATIONS_AUTHORIZED=true` are explicitly configured. Neither secret should be set during the draft-testing phase. The endpoint also requires an eligibility status of `likely_eligible`, locks the application against concurrent duplicate sends, and atomically reserves one of 50 UTC daily submission slots. A sent application is recorded with a timestamp and audit entry.
+
+Automatic mode remains disabled: the dashboard start action intentionally rejects activation until a verified CV attachment workflow, scheduled execution, full integration tests, and explicit user authorisation are complete. Draft creation is not proof of sending.
+
+### Google OAuth testing caveat
+
+Google states that refresh tokens issued to an External OAuth app left in Testing expire after seven days when Gmail scopes are requested. Testing is suitable for initial connection checks, but it is not a durable production configuration. Before relying on unattended operation, review the app's publishing and verification requirements and Google's OAuth policies. A personal-use exception may apply to a single-user app, but confirm the current project status in Google Cloud Console.
+
+References:
+- Google OAuth web-server flow: https://developers.google.com/identity/protocols/oauth2/web-server
+- Google OAuth refresh-token expiry: https://developers.google.com/identity/protocols/oauth2
+- Google sensitive-scope verification: https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification
