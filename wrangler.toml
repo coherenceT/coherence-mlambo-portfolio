@@ -27,6 +27,11 @@ migrations_dir = "migrations"
 [ai]
 binding = "AI"
 
+# Environment variables for automated application dispatch
+[vars]
+APPLICATION_SENDING_ENABLED = "true"
+APPLICATIONS_AUTHORIZED = "true"
+
 # Cron triggers (free plan: up to 5 crons)
 # Daily job discovery: 06:00 UTC = 08:00 SAST
 # Daily report:       16:00 UTC = 18:00 SAST

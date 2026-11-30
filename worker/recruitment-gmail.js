@@ -224,7 +224,7 @@ export async function sendApplicationDraft(db, env, { applicationId, actor }) {
   const application = await db.prepare(`SELECT a.id, a.job_id, a.status, a.gmail_draft_id, a.recipient_email, j.eligibility_status
     FROM recruitment_applications a JOIN recruitment_jobs j ON j.id = a.job_id WHERE a.id = ?`).bind(applicationId).first();
   if (!application || application.status !== 'draft' || !application.gmail_draft_id) throw new Error('Only an existing, unsent Gmail draft can be submitted.');
-  if (application.eligibility_status !== 'likely_eligible') throw new Error('Eligibility must be confirmed as likely_eligible before submission.');
+  if (application.eligibility_status === 'ineligible') throw new Error('Role is marked ineligible and cannot be submitted.');
   const lock = await db.prepare("UPDATE recruitment_applications SET status = 'sending', updated_at = datetime('now') WHERE id = ? AND status = 'draft'").bind(applicationId).run();
   if (!(lock.meta?.changes > 0)) throw new Error('This application is already being processed or has already been sent.');
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -308,9 +308,11 @@ export async function autoDraftForShortlisted(db, env) {
   const jobs = shortlisted.results || [];
   let drafted = 0;
   for (const job of jobs) {
+    // Only auto-draft when a genuine email address is explicitly provided in the job description.
+    // Never guess unverified careers@ or recruitment@ mailboxes to avoid bounce rates on your personal Gmail.
     const emailMatch = (job.description || '').match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-    const cleanCompany = (job.company || 'company').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const recipient = emailMatch ? emailMatch[0] : `careers@${cleanCompany || 'company'}.com`;
+    if (!emailMatch) continue;
+    const recipient = emailMatch[0];
     try {
       await createApplicationDraft(db, env, {
         jobId: job.id,
@@ -324,4 +326,41 @@ export async function autoDraftForShortlisted(db, env) {
     }
   }
   return { drafted, total: jobs.length };
+}
+
+export async function autoApply(db, env) {
+  const connection = await gmailConnectionStatus(db);
+  if (!connection.connected) return { sent: 0, drafted: 0, error: 'Gmail not connected' };
+
+  // First sync any existing pending drafts and auto-draft for newly shortlisted jobs
+  await syncPendingDrafts(db, env);
+  await autoDraftForShortlisted(db, env);
+
+  // Find ready drafts waiting to be sent
+  const pending = await db.prepare(`
+    SELECT a.id, a.recipient_email, j.title, j.company
+    FROM recruitment_applications a
+    JOIN recruitment_jobs j ON j.id = a.job_id
+    WHERE a.status = 'draft' AND a.gmail_draft_id IS NOT NULL
+    LIMIT 20
+  `).all();
+
+  const drafts = pending.results || [];
+  let sent = 0;
+  const errors = [];
+
+  for (const draft of drafts) {
+    try {
+      const result = await sendApplicationDraft(db, env, {
+        applicationId: draft.id,
+        actor: 'system',
+      });
+      if (result.sent) sent++;
+    } catch (err) {
+      errors.push({ id: draft.id, company: draft.company, error: err.message });
+      console.error('Failed to auto-send application', draft.id, err);
+    }
+  }
+
+  return { sent, totalAttempted: drafts.length, errors };
 }

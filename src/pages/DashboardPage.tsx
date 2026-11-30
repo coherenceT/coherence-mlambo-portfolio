@@ -242,7 +242,10 @@ export default function DashboardPage() {
                 🤖 AI Match
               </button>
               <button style={{ ...styles.btnAction, ...styles.btnPrimary }} onClick={() => postAction('/api/dashboard/applications/auto-draft')}>
-                📝 Auto-Draft Applications
+                📝 Auto-Draft
+              </button>
+              <button style={{ ...styles.btnAction, ...styles.btnPrimary, background: '#16a34a', borderColor: '#22c55e' }} onClick={() => postAction('/api/dashboard/applications/auto-apply')}>
+                ⚡ Auto-Apply (Send)
               </button>
               <button style={styles.btnAction} onClick={() => postAction('/api/dashboard/report/test')}>
                 📧 Test Report

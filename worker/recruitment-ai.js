@@ -56,7 +56,7 @@ const parseJson = (value) => {
 }
 export async function matchJobs(db, env) {
   if (!env.AI) throw new Error('Workers AI binding is not configured. Add [ai] binding = "AI" in Wrangler and enable Workers AI.')
-  const pending = await db.prepare("SELECT id, title, company, location, market, description FROM recruitment_jobs WHERE status IN ('discovered', 'shortlisted') ORDER BY discovered_at DESC LIMIT 20").all()
+  const pending = await db.prepare("SELECT id, title, company, location, market, description FROM recruitment_jobs WHERE status = 'discovered' ORDER BY discovered_at DESC LIMIT 50").all()
   const jobs = pending.results || []
   let matched = 0
   for (const job of jobs) {

@@ -50,15 +50,27 @@ function checkEligibility(location, description, market) {
 // ---------------------------------------------------------------------------
 
 function scoreJob(job) {
-  const text = (job.title + ' ' + job.description + ' ' + (job.tags || []).join(' ')).toLowerCase()
+  const title = (job.title || '').toLowerCase()
+  const text = (job.title + ' ' + (job.description || '') + ' ' + (job.tags || []).join(' ')).toLowerCase()
   const matched = SKILLS.filter(skill => text.includes(skill))
-  const title = job.title.toLowerCase()
-  let score = Math.min(60, matched.length * 10)
-  if (/junior|graduate|entry.level|intern|associate/i.test(title)) score += 20
-  if (/developer|engineer|programmer|technical support|help.?desk|support technician/i.test(title)) score += 15
-  if (/senior|lead|principal|manager|director|head of|vp |chief/i.test(title)) score -= 40
-  if (/visa sponsorship|relocation support|south africa|worldwide|global remote/i.test(text)) score += 5
-  return { score: Math.max(0, Math.min(100, score)), matched }
+
+  // Strict Senior / Lead filtering: exclude senior, staff, lead, principal, architect, director
+  const isSenior = /senior|sr\.|lead|principal|staff|director|head of|vp |vice president|chief|architect|manager|exec/i.test(title)
+  if (isSenior) {
+    return { score: 10, isSenior: true, matched }
+  }
+
+  // Base score from matched candidate tech skills
+  let score = Math.min(50, matched.length * 10)
+
+  // Prioritize Junior, Graduate, Entry-level, and Mid-level roles
+  if (/junior|jr\.|graduate|entry.level|intern|associate/i.test(title)) score += 30
+  if (/mid|developer|frontend|fullstack|full-stack|web|mobile|software engineer|react|php|kotlin|it support|technical support/i.test(title)) score += 20
+
+  // Remote, Worldwide, EMEA, or South Africa prioritization
+  if (/worldwide|remote.worldwide|anywhere|global|south africa|emea/i.test(text)) score += 10
+
+  return { score: Math.max(0, Math.min(100, score)), isSenior: false, matched }
 }
 
 // ---------------------------------------------------------------------------
@@ -69,9 +81,9 @@ async function saveJob(db, job) {
   const url = safeUrl(job.url)
   if (!url || !job.title || !job.company) return false
   const id = crypto.randomUUID()
-  const { score, matched } = scoreJob(job)
+  const { score, isSenior, matched } = scoreJob(job)
   const eligibility = job.eligibility || checkEligibility(job.location, job.description, job.market)
-  const status = eligibility === 'ineligible' ? 'not_suitable' : score >= 60 ? 'shortlisted' : 'discovered'
+  const status = (eligibility === 'ineligible' || isSenior) ? 'not_suitable' : score >= 60 ? 'shortlisted' : 'discovered'
   const result = await db.prepare(`INSERT OR IGNORE INTO recruitment_jobs
     (id, source, source_job_id, url, title, company, location, market, description, employment_type, salary_text, eligibility_status, match_score, status)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)

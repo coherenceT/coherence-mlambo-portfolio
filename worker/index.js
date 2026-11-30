@@ -1,6 +1,6 @@
 import { discoverJobs, listJobs } from './recruitment-jobs.js'
 import { matchJobs } from './recruitment-ai.js'
-import { googleOAuthStart, googleOAuthCallback, gmailConnectionStatus, createApplicationDraft, sendApplicationDraft, syncPendingDrafts, autoDraftForShortlisted } from './recruitment-gmail.js'
+import { googleOAuthStart, googleOAuthCallback, gmailConnectionStatus, createApplicationDraft, sendApplicationDraft, syncPendingDrafts, autoDraftForShortlisted, autoApply } from './recruitment-gmail.js'
 import { handleMcp } from './mcp.js'
 import { sendDailyReport, sendWeeklyReport, shouldSendDailyReport, shouldSendWeeklyReport } from './recruitment-reports.js'
 /**
@@ -134,6 +134,23 @@ async function recruitment(request, env, ctx) {
       } catch (err) {
         console.error('auto-draft failed', err)
         return json({ ok: false, error: 'Auto-draft failed: ' + (err.message || String(err)) }, 500)
+      }
+    }
+    if (subpath === '/applications/auto-apply' && request.method === 'POST') {
+      try {
+        const result = await autoApply(db, env)
+        await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)')
+          .bind(identity, 'auto_apply', JSON.stringify(result)).run()
+        return json({
+          ok: true,
+          message: `Auto-apply complete: dispatched ${result.sent} applications through your connected Gmail account!`,
+          sent: result.sent,
+          attempted: result.totalAttempted,
+          errors: result.errors,
+        })
+      } catch (err) {
+        console.error('auto-apply failed', err)
+        return json({ ok: false, error: 'Auto-apply failed: ' + (err.message || String(err)) }, 500)
       }
     }
     if (subpath === '/overview' && request.method === 'GET') {
@@ -333,9 +350,8 @@ export default {
           const matchResult = await matchJobs(db, env)
           console.log('Cron AI match complete:', JSON.stringify(matchResult))
         }
-        const syncResult = await syncPendingDrafts(db, env)
-        const draftResult = await autoDraftForShortlisted(db, env)
-        console.log('Cron auto-draft complete:', JSON.stringify({ sync: syncResult, draft: draftResult }))
+        const applyResult = await autoApply(db, env)
+        console.log('Cron auto-apply complete:', JSON.stringify(applyResult))
       } catch (e) {
         console.error('Cron discovery failed:', e)
       }
