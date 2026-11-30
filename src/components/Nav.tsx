@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { profile, nav } from '../data/profile'
-import { Download, Menu, Close } from './Icons'
+import { Download, Menu, Close, LinkedIn } from './Icons'
+import Logo from './Logo'
 
 export default function Nav() {
   const [stuck, setStuck] = useState(false)
@@ -27,10 +28,10 @@ export default function Nav() {
       <header className={`nav ${stuck ? 'is-stuck' : ''}`}>
         <div className="shell nav-inner">
           <Link to="/" className="brand" aria-label="Home">
-            <span className="brand-mark">{profile.initials}</span>
+            <Logo size={38} />
             <span className="brand-text">
               Coherence Mlambo
-              <small>Full-Stack Developer</small>
+              <small>Full-Stack &amp; Mobile Developer</small>
             </span>
           </Link>
 
@@ -43,6 +44,16 @@ export default function Nav() {
           </nav>
 
           <div className="nav-actions">
+            <a
+              className="btn btn--ghost btn--sm btn--icon-only"
+              href={profile.linkedin}
+              target="_blank"
+              rel="noreferrer noopener"
+              aria-label="LinkedIn Profile"
+              title="Connect on LinkedIn"
+            >
+              <LinkedIn width={15} height={15} />
+            </a>
             <a className="btn btn--ghost btn--sm" href={profile.cv} download>
               <Download width={15} height={15} /> CV
             </a>
@@ -67,6 +78,14 @@ export default function Nav() {
             {item.label}
           </a>
         ))}
+        <a
+          className="btn btn--ghost"
+          href={profile.linkedin}
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          <LinkedIn width={16} height={16} /> LinkedIn Profile
+        </a>
         <a className="btn btn--ghost" href={profile.cv} download>
           <Download width={16} height={16} /> Download CV
         </a>

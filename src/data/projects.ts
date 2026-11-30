@@ -169,21 +169,6 @@ export const projects: Project[] = [
     live: 'https://tree-felling.pages.dev',
   },
   {
-    slug: 'zadhutech-fx',
-    repo: 'Zadhutechfx',
-    name: 'ZadhuTech FX',
-    client: 'Trading & financial education',
-    category: 'Finance',
-    year: 2026,
-    stack: ['HTML', 'CSS', 'JavaScript'],
-    summary:
-      'A forex education brand with a multi-page funnel, market copy and a dark, data-forward aesthetic.',
-    detail:
-      'A shared stylesheet and navigation system keep multiple pages consistent while each page owns its own campaign message — built for traffic that arrives from social rather than search.',
-    highlights: ['Multi-page campaign funnels', 'Shared design system', 'Social-first landing pages'],
-    live: 'https://zadhutech-fx.pages.dev',
-  },
-  {
     slug: 'accsure-wealth',
     repo: 'Accsure-wealth',
     name: 'Accsure Wealth',
@@ -324,25 +309,6 @@ export const projects: Project[] = [
       'PWA manifest and responsive mobile styling',
     ],
     live: 'https://amanice-clothing1212.pages.dev',
-  },
-  {
-    slug: 'odyssey-4x4',
-    repo: 'Odessy4x4',
-    name: 'Odyssey 4x4',
-    client: 'Off-road vehicle accessories',
-    category: 'E-commerce',
-    year: 2025,
-    stack: ['HTML', 'CSS', 'JavaScript'],
-    summary:
-      'A heavy-duty 4x4 and overland vehicle accessories brand with product catalogs, vehicle matching and quote flows.',
-    detail:
-      'Engineered for off-road enthusiasts with interactive vehicle selection (Ford, Toyota, Nissan, Isuzu), bumper & slider category breakdowns, technical product specs and overland branding.',
-    highlights: [
-      'Vehicle model matching and accessory filtering',
-      'Heavy-duty 4x4 equipment catalog',
-      'Community showcase and quote request paths',
-    ],
-    live: 'https://odessy4x4.pages.dev',
   },
   {
     slug: 'spa-mobile',

@@ -38,10 +38,11 @@ export default function About() {
               Development at Varsity College.
             </p>
             <p>
-              Since 2023 I have built websites for real businesses — jewellers, 4x4 fitment centres,
-              clothing stores, schools, accommodation providers, trades and community organisations.
-              That work runs through <strong>{c.name}</strong>, the registered technology company I
-              operate, and every site I hand over is one the client can actually run and update.
+              Since 2023 I have built websites for real businesses — jewellers, logistics
+              providers, fashion brands, schools, accommodation providers, engineering firms, and
+              community organisations. That work runs through <strong>{c.name}</strong>, the
+              registered technology company I operate, and every site I hand over is one the client
+              can actually run and update.
             </p>
             <p>
               My focus is the whole product: a considered interface, a data model that will not

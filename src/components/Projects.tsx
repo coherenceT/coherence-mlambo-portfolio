@@ -18,6 +18,14 @@ export default function Projects() {
     [category, tech],
   )
 
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { All: projects.length }
+    for (const p of projects) {
+      counts[p.category] = (counts[p.category] || 0) + 1
+    }
+    return counts
+  }, [])
+
   return (
     <section className="section" id="projects">
       <div className="shell">
@@ -41,7 +49,8 @@ export default function Projects() {
                 className={`filter-chip ${category === c ? 'is-active' : ''}`}
                 onClick={() => setCategory(c)}
               >
-                {c}
+                <span>{c}</span>
+                <span className="chip-count">{categoryCounts[c] ?? 0}</span>
               </button>
             ))}
           </div>

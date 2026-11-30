@@ -1,12 +1,20 @@
 import { Link } from 'react-router-dom'
 import { profile } from '../data/profile'
+import Logo from './Logo'
 
 export default function Footer() {
   return (
     <footer className="footer">
       <div className="shell footer-inner">
-        <p>
-          © {new Date().getFullYear()} {profile.name}. Built with React, TypeScript and Cloudflare.
+        <div className="footer-brand">
+          <Logo size={32} />
+          <span>
+            <strong>{profile.shortName}</strong>
+            <small>Pietermaritzburg · Edge Deployments</small>
+          </span>
+        </div>
+        <p className="footer-copy">
+          © {new Date().getFullYear()} {profile.name}. Built with React, TypeScript &amp; Cloudflare.
         </p>
         <div className="footer-links">
           <Link to="/#projects">Projects</Link>
