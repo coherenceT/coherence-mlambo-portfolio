@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { profile } from '../data/profile'
 import Reveal from './Reveal'
-import { Mail, Phone, WhatsApp, LinkedIn, GitHub, ArrowUpRight } from './Icons'
+import { Mail, WhatsApp, LinkedIn, GitHub, ArrowUpRight } from './Icons'
 
 type State = 'idle' | 'sending' | 'ok' | 'err'
 
@@ -71,16 +71,7 @@ export default function Contact() {
                 </span>
                 <span>
                   <span className="ck">WhatsApp</span>
-                  <strong>{profile.phone}</strong>
-                </span>
-              </a>
-              <a className="contact-row" href={`tel:+${profile.whatsapp}`}>
-                <span className="ci">
-                  <Phone width={17} height={17} />
-                </span>
-                <span>
-                  <span className="ck">Call</span>
-                  <strong>{profile.phone}</strong>
+                  <strong>Message me directly</strong>
                 </span>
               </a>
               <a
