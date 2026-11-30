@@ -91,6 +91,8 @@ async function recruitment(request, env, ctx) {
   if (!env.RECRUITMENT_DB) return json({ ok: false, error: 'Recruitment database is not configured. Follow docs/recruitment-agent.md.' }, 503)
   const db = env.RECRUITMENT_DB
   const url = new URL(request.url)
+  const origin = request.headers.get('origin')
+  if (request.method === 'POST' && origin && new URL(origin).host !== url.host) return json({ ok: false, error: 'Forbidden origin.' }, 403)
   try {
     const identity = clean(request.headers.get('cf-access-authenticated-user-email') || '', 180)
     if (!identity) return json({ ok: false, error: 'Could not identify the authenticated Access user.' }, 403)
