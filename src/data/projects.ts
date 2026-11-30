@@ -1,0 +1,224 @@
+export type Category =
+  | 'E-commerce'
+  | 'Business'
+  | 'Service'
+  | 'Education'
+  | 'Community'
+  | 'Events'
+  | 'Finance'
+  | 'Media'
+  | 'Property'
+
+export type Project = {
+  slug: string
+  repo: string
+  name: string
+  client: string
+  category: Category
+  year: number
+  stack: string[]
+  summary: string
+  detail: string
+  highlights: string[]
+  live?: string
+}
+
+/**
+ * Every entry is a real repository from github.com/coherenceT, deployed live
+ * on Cloudflare Pages. Screenshots live in /public/previews/<slug>.jpg.
+ */
+export const projects: Project[] = [
+  {
+    slug: 'jay-and-co',
+    repo: 'JayandCo',
+    name: 'Jay & Co Jewelers',
+    client: 'Jewellery retail',
+    category: 'E-commerce',
+    year: 2026,
+    stack: ['HTML', 'CSS', 'JavaScript', 'Python'],
+    summary:
+      'A luxury jeweller storefront with collections, a bespoke-commission enquiry flow and a self-hosted design system.',
+    detail:
+      'Nine fully built sections from hero to journal, in a champagne-gold design language on warm white. Every image asset is generated from a single source logo by a Python tool, and the site ships with SEO crawl files, security headers and a PWA manifest — no build step, no runtime dependencies.',
+    highlights: [
+      'Collections and bespoke enquiry journeys',
+      'Generated, optimised asset pipeline (Python)',
+      'Security headers, sitemap and PWA manifest',
+    ],
+    live: 'https://jay-and-co-a0j.pages.dev',
+  },
+  {
+    slug: 'rockview-it-school',
+    repo: 'rockviewi.t',
+    name: 'IT Career Foundation School',
+    client: 'Education',
+    category: 'Education',
+    year: 2026,
+    stack: ['TypeScript', 'PostgreSQL', 'Python'],
+    summary:
+      'An admissions platform with a seven-step application, document upload, reference tracking and a staff admin area.',
+    detail:
+      'The front end is TypeScript on Cloudflare, backed by a Postgres schema with row-level security, a private storage bucket and retention rules. Applications run through server-side validation, rate limiting, audit logging and an automated confirmation email behind a provider adapter.',
+    highlights: [
+      'Seven-step validated application pipeline',
+      'Staff admin with role-restricted access',
+      'Rate limiting, audit trail and email adapter',
+    ],
+    live: 'https://rockview-it-school.pages.dev',
+  },
+  {
+    slug: 'av-rentals',
+    repo: 'AV-Rentals',
+    name: 'AV Rentals',
+    client: 'Audio-visual equipment hire',
+    category: 'Service',
+    year: 2026,
+    stack: ['HTML', 'CSS', 'JavaScript'],
+    summary:
+      'An equipment hire site for a rental business, with an enquiry-first structure and full mobile navigation.',
+    detail:
+      'Built around a content and style guide so the client can reprice and rewrite copy without touching layout. Lightweight, dependency-free and tuned for fast loading on mobile data.',
+    highlights: ['Enquiry-led conversion path', 'Mobile-first responsive layout', 'Deployed to GitHub Pages'],
+    live: 'https://av-rentals.pages.dev',
+  },
+  {
+    slug: 'pmb-rentals',
+    repo: 'real-estate',
+    name: 'PMB Rentals',
+    client: 'Property & student accommodation',
+    category: 'Property',
+    year: 2025,
+    stack: ['HTML', 'CSS'],
+    summary:
+      'A rental listings site for Pietermaritzburg student and shared accommodation, priced per room and per area.',
+    detail:
+      'Listings are organised by street and suburb with rent, occupancy and gender restrictions stated up front — removing the back-and-forth that usually eats an agent’s week.',
+    highlights: ['Area and street listings', 'Rent and occupancy detail', 'Mobile-first browsing'],
+    live: 'https://pmb-rentals.pages.dev',
+  },
+  {
+    slug: 'gate-accommodations',
+    repo: 'Gateaccomodations',
+    name: 'Gate Accommodations',
+    client: 'Guest accommodation',
+    category: 'Property',
+    year: 2025,
+    stack: ['HTML', 'CSS'],
+    summary: 'A guest accommodation site with room types, amenities and a booking enquiry path.',
+    detail:
+      'Room galleries and amenity lists do the selling, while a short enquiry form keeps the booking conversation on one page.',
+    highlights: ['Room types and galleries', 'Amenity lists', 'Booking enquiry'],
+    live: 'https://gate-accommodations.pages.dev',
+  },
+  {
+    slug: '443-transport',
+    repo: '443-transport',
+    name: '443 Transport',
+    client: 'Transport & logistics',
+    category: 'Service',
+    year: 2025,
+    stack: ['HTML', 'CSS', 'JavaScript'],
+    summary:
+      'A transport and logistics company site built to turn fleet capability into enquiries.',
+    detail:
+      'Clear service breakdowns, a fleet and capability section and a fast quote path, wrapped in a dark industrial identity that holds up on a phone in the field.',
+    highlights: ['Service and fleet breakdown', 'Quote enquiry path', 'Dark industrial identity'],
+    live: 'https://443-transport.pages.dev',
+  },
+  {
+    slug: 'cdm-home-improvements',
+    repo: 'CDM-Home-improvements',
+    name: 'CDM Home Improvements',
+    client: 'Home improvement & renovations',
+    category: 'Service',
+    year: 2025,
+    stack: ['HTML', 'CSS'],
+    summary: 'A renovations contractor site centred on before-and-after proof and quote requests.',
+    detail:
+      'Transformation photography leads, followed by a clear process and a quote request — the three things a homeowner wants before they call.',
+    highlights: ['Before-and-after proof', 'Clear project process', 'Quote request'],
+    live: 'https://cdm-home-improvements.pages.dev',
+  },
+  {
+    slug: 'muller-aircon-services',
+    repo: 'Muller-aircon-services',
+    name: 'Muller Aircon Services',
+    client: 'HVAC installation & repair',
+    category: 'Service',
+    year: 2026,
+    stack: ['HTML', 'CSS'],
+    summary:
+      'A trades site for air-conditioning installation and repair, structured around trust and quick contact.',
+    detail:
+      'Service pages, proof of work and a persistent call-to-action give a small operator the credibility of a much larger competitor.',
+    highlights: ['Service-led copywriting', 'Persistent call-to-action', 'Local SEO structure'],
+    live: 'https://muller-aircon-services.pages.dev',
+  },
+  {
+    slug: 'tree-felling',
+    repo: 'treefelling',
+    name: 'Tree Felling Services',
+    client: 'Tree felling & removal',
+    category: 'Service',
+    year: 2025,
+    stack: ['HTML', 'CSS'],
+    summary: 'A trade services site for tree felling, trimming and site clearing.',
+    detail:
+      'A high-urgency service sold on safety and speed: capability, coverage area and a phone-first call to action.',
+    highlights: ['Capability and coverage', 'Phone-first action', 'Service detail'],
+    live: 'https://tree-felling.pages.dev',
+  },
+  {
+    slug: 'zadhutech-fx',
+    repo: 'Zadhutechfx',
+    name: 'ZadhuTech FX',
+    client: 'Trading & financial education',
+    category: 'Finance',
+    year: 2026,
+    stack: ['HTML', 'CSS', 'JavaScript'],
+    summary:
+      'A forex education brand with a multi-page funnel, market copy and a dark, data-forward aesthetic.',
+    detail:
+      'A shared stylesheet and navigation system keep multiple pages consistent while each page owns its own campaign message — built for traffic that arrives from social rather than search.',
+    highlights: ['Multi-page campaign funnels', 'Shared design system', 'Social-first landing pages'],
+    live: 'https://zadhutech-fx.pages.dev',
+  },
+  {
+    slug: 'accsure-wealth',
+    repo: 'Accsure-wealth',
+    name: 'Accsure Wealth',
+    client: 'Financial services',
+    category: 'Finance',
+    year: 2025,
+    stack: ['HTML', 'CSS'],
+    summary: 'A financial services site built to establish trust before any conversation happens.',
+    detail:
+      'Clear service categories, an advisory-credibility section and a consultation request path, in a palette that reads as calm and trustworthy.',
+    highlights: ['Service categories', 'Credibility section', 'Consultation request path'],
+    live: 'https://accsure-wealth.pages.dev',
+  },
+  {
+    slug: 'smoke-boys',
+    repo: 'smoke-boys',
+    name: 'Smoke Boys',
+    client: 'Food & grill',
+    category: 'Service',
+    year: 2025,
+    stack: ['HTML', 'CSS'],
+    summary: 'A barbecue and grill brand site with menu highlights and ordering contact.',
+    detail:
+      'Appetite-led photography, a scannable menu section and a direct order action — built for phones and social traffic.',
+    highlights: ['Menu highlights', 'Direct order action', 'Photo-led layout'],
+    live: 'https://smoke-boys.pages.dev',
+  },
+]
+
+export const categories: Category[] = Array.from(
+  new Set(projects.map((p) => p.category)),
+).sort() as Category[]
+
+export const allStack: string[] = Array.from(
+  new Set(projects.flatMap((p) => p.stack)),
+).sort()
+
+export const findProject = (slug: string) => projects.find((p) => p.slug === slug)
