@@ -1,5 +1,6 @@
 import { discoverJobs, listJobs } from './recruitment-jobs.js'
-import { gmailConnectionStatus } from './recruitment-gmail.js'
+import { gmailConnectionStatus, createApplicationDraft } from './recruitment-gmail.js'
+import { matchJobs } from './recruitment-ai.js'
 
 /**
  * ChatGPT-Compatible Remote MCP Server & Scoped Integration
@@ -357,6 +358,49 @@ export const MCP_TOOLS = [
     },
     roleRequired: 'read_only',
   },
+  {
+    name: 'run_ai_matching',
+    description: 'Runs AI job matching using Cloudflare Workers AI (LLaMA 3.1 8B). Assesses junior role fit, skill match, and South African candidate eligibility.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      required: [],
+    },
+    roleRequired: 'operator',
+  },
+  {
+    name: 'create_application_draft',
+    description: 'Generates a tailored application draft with professional cover letter and candidate credentials for a shortlisted vacancy. Saves to database and syncs to Gmail Drafts when Gmail is connected. Never sends email.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        jobId: {
+          type: 'string',
+          description: 'ID of the shortlisted job listing.',
+        },
+        recipientEmail: {
+          type: 'string',
+          description: 'Employer or recruiter application email address.',
+        },
+        overrideReview: {
+          type: 'boolean',
+          description: 'Set true to proceed if the job eligibility is marked as review_required.',
+        },
+      },
+      required: ['jobId', 'recipientEmail'],
+    },
+    roleRequired: 'operator',
+  },
+  {
+    name: 'get_gmail_auth_url',
+    description: 'Returns the Google OAuth connection URL and status to connect your Gmail account for creating and syncing application drafts.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      required: [],
+    },
+    roleRequired: 'read_only',
+  },
 ]
 
 // Tool Execution Dispatcher
@@ -671,6 +715,54 @@ async function executeTool(name, args, env, db, actor, role) {
       return {
         date: targetDate,
         report_markdown: md,
+      }
+    }
+
+    case 'run_ai_matching': {
+      const result = await matchJobs(db, env)
+      await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)')
+        .bind(actor, 'mcp_ai_match_jobs', JSON.stringify(result)).run()
+      return {
+        ok: true,
+        matched: result.matched,
+        considered: result.considered,
+        message: `Successfully evaluated ${result.matched} vacancies using Workers AI (LLaMA 3.1 8B) for junior role suitability and South Africa eligibility.`,
+      }
+    }
+
+    case 'create_application_draft': {
+      const jobId = typeof args?.jobId === 'string' ? args.jobId.trim() : ''
+      const recipientEmail = typeof args?.recipientEmail === 'string' ? args.recipientEmail.trim() : ''
+      const overrideReview = Boolean(args?.overrideReview)
+      if (!jobId) throw new Error('jobId parameter is required.')
+      if (!recipientEmail) throw new Error('recipientEmail parameter is required.')
+
+      const result = await createApplicationDraft(db, env, {
+        jobId,
+        recipient: recipientEmail,
+        actor,
+        overrideReview,
+      })
+
+      return {
+        ok: true,
+        ...result,
+      }
+    }
+
+    case 'get_gmail_auth_url': {
+      const status = await gmailConnectionStatus(db)
+      const authUrl = 'https://coherence-mlambo.st10448252.workers.dev/api/recruitment/oauth/google/start'
+      const dashboardUrl = 'https://coherence-mlambo.st10448252.workers.dev/recruitment'
+      return {
+        gmail_connected: Boolean(status.connected),
+        connected_email: status.email || null,
+        connected_at: status.connectedAt || null,
+        connect_url: authUrl,
+        dashboard_url: dashboardUrl,
+        instructions: status.connected
+          ? 'Gmail is already connected and active.'
+          : 'To authorize Gmail, open the connect_url in your browser while logged in as mcoherence@gmail.com.',
       }
     }
 

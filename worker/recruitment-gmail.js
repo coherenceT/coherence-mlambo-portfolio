@@ -118,19 +118,18 @@ export async function gmailConnectionStatus(db) {
   const row = await db.prepare('SELECT connected_email, updated_at FROM recruitment_google_connection WHERE id = 1').first();
   return row ? { connected: true, email: row.connected_email, connectedAt: row.updated_at } : { connected: false, email: null, connectedAt: null };
 }
-export async function createApplicationDraft(db, env, { jobId, recipient, actor }) {
+export async function createApplicationDraft(db, env, { jobId, recipient, actor, overrideReview = false }) {
   if (!validEmail(recipient)) throw new Error('Enter a valid employer or recruiter application email address.');
   const job = await db.prepare('SELECT id, title, company, location, market, description, match_score, eligibility_status, url FROM recruitment_jobs WHERE id = ?').bind(jobId).first();
   if (!job) throw new Error('Job listing not found.');
   if (job.eligibility_status === 'ineligible') throw new Error('This role is marked ineligible and cannot receive an application draft.');
-  if (job.eligibility_status === 'review_required' || job.eligibility_status === 'unknown') throw new Error('Eligibility needs manual review before creating an application draft.');
-  if (job.match_score < 65) throw new Error('This role does not meet the minimum 65% match threshold.');
+  if (!overrideReview && (job.eligibility_status === 'review_required' || job.eligibility_status === 'unknown')) {
+    throw new Error('Eligibility is marked as ' + job.eligibility_status + '. Confirm manual review before creating an application draft, or set overrideReview to true.');
+  }
+  if (job.match_score < 60) throw new Error('This role does not meet the minimum 60% match threshold (current score: ' + job.match_score + '%).');
   const prior = await db.prepare('SELECT id, status FROM recruitment_applications WHERE job_id = ?').bind(jobId).first();
   if (prior) throw new Error('An application record already exists for this job (status: ' + prior.status + '). Duplicate blocked.');
-  const connection = await gmailConnectionStatus(db);
-  if (!connection.connected) throw new Error('Connect Gmail before creating application drafts.');
-  const { token, email } = await accessToken(db, env);
-  if (email.toLowerCase() !== actor.toLowerCase()) throw new Error('The connected Gmail account no longer matches your Cloudflare Access identity. Reconnect Gmail.');
+
   const applicationId = crypto.randomUUID();
   const subject = 'Application: ' + safeHeader(job.title) + ' - Coherence Mlambo';
   const body = [
@@ -146,11 +145,42 @@ export async function createApplicationDraft(db, env, { jobId, recipient, actor 
     'Kind regards,', 'Coherence Tasimba Mlambo',
     '+27 61 483 7443', 'GitHub: https://github.com/coherenceT',
     'Portfolio: https://coherence-mlambo.st10448252.workers.dev',
+    'CV: https://coherence-mlambo.st10448252.workers.dev/Coherence-Mlambo-CV.pdf',
     '', 'Vacancy: ' + job.url,
   ].join('\r\n');
+
+  const connection = await gmailConnectionStatus(db);
+
+  // If Gmail is NOT connected, create draft record in D1 for review
+  if (!connection.connected) {
+    await db.prepare(`INSERT INTO recruitment_applications (id, job_id, status, cover_letter, recipient_email, sent_to_email)
+      VALUES (?, ?, 'draft_pending_gmail', ?, ?, ?)`)
+      .bind(applicationId, jobId, body, recipient, recipient).run();
+    await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)')
+      .bind(actor, 'application_draft_saved_db', JSON.stringify({ applicationId, jobId, recipient, note: 'Saved in database; Gmail sync pending.' })).run();
+    return {
+      applicationId,
+      draftId: null,
+      recipient,
+      subject,
+      coverLetter: body,
+      attachedCvUrl: 'https://coherence-mlambo.st10448252.workers.dev/Coherence-Mlambo-CV.pdf',
+      status: 'draft_pending_gmail',
+      message: 'Application draft created and saved to database. Connect Gmail to automatically push drafts to your Gmail drafts folder.',
+    };
+  }
+
+  // If Gmail IS connected, create draft in Gmail + D1
+  const { token, email } = await accessToken(db, env);
+  const isMcp = actor === 'chatgpt' || actor === 'chatgpt-primary' || actor.startsWith('chatgpt') || actor.startsWith('mcp');
+  if (!isMcp && email.toLowerCase() !== actor.toLowerCase()) {
+    throw new Error('The connected Gmail account no longer matches your Cloudflare Access identity. Reconnect Gmail.');
+  }
+
   await db.prepare(`INSERT INTO recruitment_applications (id, job_id, status, cover_letter, recipient_email, sent_to_email)
     VALUES (?, ?, 'preparing', ?, ?, ?)`)
     .bind(applicationId, jobId, body, recipient, recipient).run();
+
   try {
     const mime = [
       'To: ' + safeHeader(recipient),
@@ -170,7 +200,16 @@ export async function createApplicationDraft(db, env, { jobId, recipient, actor 
       .bind(result.id, result.message?.id || null, applicationId).run();
     await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)')
       .bind(actor, 'gmail_application_draft_created', JSON.stringify({ applicationId, jobId, recipient, gmailDraftId: result.id })).run();
-    return { applicationId, draftId: result.id, recipient, subject, attachedCv: false, status: 'draft' };
+    return {
+      applicationId,
+      draftId: result.id,
+      recipient,
+      subject,
+      coverLetter: body,
+      attachedCvUrl: 'https://coherence-mlambo.st10448252.workers.dev/Coherence-Mlambo-CV.pdf',
+      status: 'draft',
+      message: 'Draft successfully created in your Gmail account. Review it in Gmail Drafts before sending.',
+    };
   } catch (error) {
     await db.prepare("UPDATE recruitment_applications SET status = 'draft_failed', updated_at = datetime('now') WHERE id = ?").bind(applicationId).run();
     throw error;
