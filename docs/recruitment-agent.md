@@ -46,3 +46,46 @@ Workers AI requires the `[ai]` binding in Wrangler (already declared in `wrangle
 ## Google Gmail OAuth (next integration)
 
 Gmail is not yet connected to the Worker. The ChatGPT Gmail connector, if connected, is separate from Worker OAuth. The Worker integration needs a Google Cloud OAuth client, an authorised redirect URI on the deployed Worker, and secrets stored in Cloudflare (never in Git). Use the narrow `gmail.send` scope for sending. OAuth consent-screen publishing/testing requirements may apply to personal Gmail accounts.
+
+## Provisioning checklist
+
+### 1. Dedicated D1 database
+
+From the repository root, run:
+
+```bash
+npx wrangler d1 create recruitment-agent
+```
+
+Copy the returned database ID, then add a second D1 binding to `wrangler.toml` (leave the existing `DB` binding unchanged):
+
+```toml
+[[d1_databases]]
+binding = "RECRUITMENT_DB"
+database_name = "recruitment-agent"
+database_id = "PASTE_THE_NEW_DATABASE_ID"
+migrations_dir = "migrations"
+```
+
+Apply the migrations:
+
+```bash
+npx wrangler d1 migrations apply recruitment-agent --remote
+```
+
+### 2. Cloudflare Access without hiding the portfolio
+
+The deployed portfolio Worker is `coherence-mlambo.st10448252.workers.dev`. In Cloudflare Zero Trust > Access > Applications, create two Self-hosted applications with path-scoped domains:
+
+- `coherence-mlambo.st10448252.workers.dev/recruitment*`
+- `coherence-mlambo.st10448252.workers.dev/api/recruitment/*`
+
+Use the same Allow policy for your exact sign-in email on both. Do not use the Worker-wide Access toggle: the public portfolio must remain public. Store the Access team issuer URL and both app audience tags in Worker secrets. `ACCESS_AUD` accepts a comma-separated list.
+
+### 3. Job-source credentials
+
+Create an Adzuna developer account at https://developer.adzuna.com/ and activate the API app. The signup flow currently shows 25 initial test calls and an API access plan of £8/month for 5,000 calls; check the live account page before subscribing. This personal job-search integration uses 12 Adzuna calls per daily run plus one Remotive request. Add `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` as Worker secrets; do not put them in GitHub.
+
+### 4. Worker secrets
+
+In Workers & Pages > `coherence-mlambo` > Settings > Variables and Secrets, add the secrets. You can also use `npx wrangler secret put SECRET_NAME` from the repository. Never paste credentials into this chat or commit them.
