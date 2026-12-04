@@ -29,6 +29,43 @@ export type Project = {
  */
 export const projects: Project[] = [
   {
+    slug: 'mlambo-business-os',
+    repo: 'mlambo-business-os',
+    name: 'Mlambo Business OS',
+    client: 'Mlambo I.T. Solutions — in-house product',
+    category: 'Business',
+    year: 2026,
+    stack: ['Python', 'FastAPI', 'Cloudflare Workers', 'D1', 'JavaScript'],
+    summary:
+      'A multi-tenant invoicing and CRM platform: JWT auth, role-based access, customer records and invoices whose totals are calculated server-side.',
+    detail:
+      'FastAPI runs as a Python Worker on Cloudflare with D1 (SQLite) behind a repository layer of prepared statements, so every query is tenant-scoped. The dashboard reads live aggregates rather than cached numbers, and invoice numbers are issued atomically per tenant. Building it surfaced two real production failures: a serialisation 500 caused by a dropped column default, and a login that exceeded the Worker CPU budget because password hashing ran 210,000 pure-Python PBKDF2 rounds. Both were fixed and are covered by tests that drive the real app against an in-memory D1 lookalike.',
+    highlights: [
+      'Python + FastAPI on Cloudflare Workers, D1 persistence',
+      'Tenant isolation enforced in every query, verified by tests',
+      'Live financial dashboard, invoice workflows and team roles',
+    ],
+    live: 'https://mlambo-business-os.st10448252.workers.dev',
+  },
+  {
+    slug: 'mlambo-enterprise',
+    repo: 'mlambo-enterprise',
+    name: 'Mlambo Enterprise',
+    client: 'Mlambo I.T. Solutions — in-house product',
+    category: 'Business',
+    year: 2026,
+    stack: ['C#', 'ASP.NET Core', 'EF Core', 'SQL Server', 'React', 'TypeScript'],
+    summary:
+      'An ERP workspace for a technology reseller: people and leave, inventory with stock movements, customers, invoicing with payments, reporting and an audited admin area.',
+    detail:
+      'The API is ASP.NET Core minimal APIs on EF Core with JWT authentication, Owner/Administrator/Employee policies enforced server-side and real SQL Server migrations; a provider switch runs the same model on SQLite so development and the xUnit suite work without a database server. Stock levels, invoice totals and payments are mutated only through audited endpoints — a stock adjustment writes a movement row and recalculates inventory value, and invoice totals are recalculated from lines and payments rather than trusted from the client. Money is integer cents end to end. The React client covers every module with loading, empty, success and error states, and validation failures come back as problem details rendered against the field that failed.',
+    highlights: [
+      'ASP.NET Core + EF Core on SQL Server, JWT roles and audit trail',
+      'Stock movements and invoice arithmetic calculated server-side',
+      'React dashboard with reports, filtering and full CRUD',
+    ],
+  },
+  {
     slug: 'jay-and-co',
     repo: 'JayandCo',
     name: 'Jay & Co Jewelers',
