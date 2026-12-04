@@ -1,7 +1,8 @@
 import { discoverJobs, listJobs } from './recruitment-jobs.js'
 import { matchJobs } from './recruitment-ai.js'
-import { googleOAuthStart, googleOAuthCallback, gmailConnectionStatus, createApplicationDraft, sendApplicationDraft, syncPendingDrafts, autoDraftForShortlisted, autoApply } from './recruitment-gmail.js'
+import { googleOAuthStart, googleOAuthCallback, gmailConnectionStatus, createApplicationDraft, sendApplicationDraft, syncPendingDrafts, autoDraftForShortlisted, autoApply, purgeUnappliableJobs, promoteEmailEligibleJobs } from './recruitment-gmail.js'
 import { handleMcp } from './mcp.js'
+import { handleAgency } from './agency.js'
 import { sendDailyReport, sendWeeklyReport, shouldSendDailyReport, shouldSendWeeklyReport } from './recruitment-reports.js'
 /**
  * Portfolio Worker plus a Cloudflare Access-protected recruitment workspace.
@@ -44,6 +45,19 @@ async function handleContact(request, env) {
     console.error('contact insert failed', error)
     return json({ ok: false, error: 'Could not save your message.' }, 500)
   }
+}
+
+// Where the browser is sent to sign in again. Cloudflare Access signs its own
+// login redirect (kid + meta parameters), so a hand-built login URL 404s. The
+// /recruitment path is protected at the edge, so sending the browser there makes
+// Access issue the real login page, and it comes back to /agency afterwards.
+function accessLogin(request, env) {
+  if (!clean(env.ACCESS_TEAM_DOMAIN, 300)) {
+    return json({ ok: false, error: 'Cloudflare Access is not configured (ACCESS_TEAM_DOMAIN is missing).' }, 503)
+  }
+  const target = new URL('/recruitment', request.url)
+  target.searchParams.set('relogin', '1')
+  return Response.redirect(target.href, 302)
 }
 
 function getCookie(request, name) {
@@ -94,7 +108,13 @@ async function verifyAccess(request, env) {
 }
 
 async function recruitment(request, env, ctx) {
-  if (!(await verifyAccess(request, env))) return json({ ok: false, error: 'Cloudflare Access authentication required.' }, 401)
+  // A cron-secret call is its own authorization: it is used by scheduled runs and
+  // by the owner from a terminal, where a Cloudflare Access cookie cannot exist.
+  const path = new URL(request.url).pathname
+  const secret = clean(env.CRON_SECRET, 200)
+  const isSecretRun = path.endsWith('/api/dashboard/run') && secret
+    && (request.headers.get('x-cron-secret') || new URL(request.url).searchParams.get('secret')) === secret
+  if (!isSecretRun && !(await verifyAccess(request, env))) return json({ ok: false, error: 'Cloudflare Access authentication required.' }, 401)
   if (!env.RECRUITMENT_DB) return json({ ok: false, error: 'Recruitment database is not configured. Follow docs/recruitment-agent.md.' }, 503)
   const db = env.RECRUITMENT_DB
   const url = new URL(request.url)
@@ -102,7 +122,7 @@ async function recruitment(request, env, ctx) {
   const origin = request.headers.get('origin')
   if (request.method === 'POST' && origin && new URL(origin).host !== url.host) return json({ ok: false, error: 'Forbidden origin.' }, 403)
   try {
-    const identity = clean(request.headers.get('cf-access-authenticated-user-email') || request._accessEmail || '', 180)
+    const identity = clean(request.headers.get('cf-access-authenticated-user-email') || request._accessEmail || (isSecretRun ? 'cron-secret' : ''), 180)
     if (!identity) return json({ ok: false, error: 'Could not identify the authenticated Access user.' }, 403)
     if (subpath === '/oauth/google/start' && request.method === 'GET') return googleOAuthStart(request, env, db, identity)
     if (subpath === '/oauth/google/callback' && request.method === 'GET') return googleOAuthCallback(request, env, db, identity)
@@ -110,7 +130,12 @@ async function recruitment(request, env, ctx) {
     if (subpath === '/applications/draft' && request.method === 'POST') {
       let payload
       try { payload = await request.json() } catch { return json({ ok: false, error: 'Invalid JSON.' }, 400) }
-      const result = await createApplicationDraft(db, env, { jobId: clean(payload.jobId, 80), recipient: clean(payload.recipientEmail, 180), actor: identity })
+      const result = await createApplicationDraft(db, env, {
+        jobId: clean(payload.jobId, 80),
+        recipient: clean(payload.recipientEmail, 180),
+        applyUrl: clean(payload.applyUrl, 500) || null,
+        actor: identity,
+      })
       return json({ ok: true, ...result }, 201)
     }
     if (subpath === '/applications/send' && request.method === 'POST') {
@@ -118,6 +143,15 @@ async function recruitment(request, env, ctx) {
       try { payload = await request.json() } catch { return json({ ok: false, error: 'Invalid JSON.' }, 400) }
       const result = await sendApplicationDraft(db, env, { applicationId: clean(payload.applicationId, 80), actor: identity })
       return json({ ok: true, ...result })
+    }
+    if (subpath === '/applications/skip' && request.method === 'POST') {
+      let payload
+      try { payload = await request.json() } catch { return json({ ok: false, error: 'Invalid JSON.' }, 400) }
+      const id = clean(payload.applicationId, 80)
+      const changed = await db.prepare("UPDATE recruitment_applications SET status = 'skipped', updated_at = datetime('now') WHERE id = ? AND status = 'draft'").bind(id).run()
+      if (!(changed.meta?.changes > 0)) return json({ ok: false, error: 'Only an unsent draft can be skipped.' }, 409)
+      await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)').bind(identity, 'application_skipped', JSON.stringify({ applicationId: id })).run()
+      return json({ ok: true, message: 'Draft skipped; it will not be sent.' })
     }
     if (subpath === '/applications/auto-draft' && request.method === 'POST') {
       try {
@@ -127,7 +161,14 @@ async function recruitment(request, env, ctx) {
           .bind(identity, 'auto_draft_applications', JSON.stringify({ sync: syncResult, autoDraft: draftResult })).run()
         return json({
           ok: true,
-          message: `Synced ${syncResult.synced} existing drafts to Gmail. Created ${draftResult.drafted} new drafts for shortlisted jobs.`,
+          message: `Prepared ${draftResult.drafted} of ${draftResult.total} shortlisted jobs`
+            + (syncResult.synced ? ` (${syncResult.synced} email drafts synced to Gmail)` : '')
+            + (draftResult.channels?.length
+              ? `. Channels: ` + draftResult.channels.map(c => `${c.company} — ${c.channel === 'email' ? 'email' : 'employer page'}`).join(', ')
+              : '')
+            + (draftResult.skipped?.length
+              ? `. Skipped ${draftResult.skipped.length}: ` + draftResult.skipped.map(x => `${x.company} (${x.reason.replace(/_/g, ' ')})`).join('; ')
+              : '.'),
           synced: syncResult.synced,
           drafted: draftResult.drafted,
         })
@@ -143,9 +184,12 @@ async function recruitment(request, env, ctx) {
           .bind(identity, 'auto_apply', JSON.stringify(result)).run()
         return json({
           ok: true,
-          message: `Auto-apply complete: dispatched ${result.sent} applications through your connected Gmail account!`,
+          message: `Auto-apply sent ${result.sent || 0} verified-email application${result.sent === 1 ? '' : 's'} and prepared ${result.drafted || 0} new draft${result.drafted === 1 ? '' : 's'}.`
+            + (result.waitingOnAts?.length ? ` ${result.waitingOnAts.length} need your submission on the employer's own application page.` : '')
+            + (result.errors?.length ? ` ${result.errors.length} could not be prepared.` : ''),
           sent: result.sent,
           attempted: result.totalAttempted,
+          waitingOnAts: result.waitingOnAts || [],
           errors: result.errors,
         })
       } catch (err) {
@@ -157,21 +201,29 @@ async function recruitment(request, env, ctx) {
       const [settings, jobs, applications, today, gmail] = await Promise.all([
         db.prepare('SELECT agent_status, daily_limit FROM recruitment_settings WHERE id = 1').first(),
         db.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'shortlisted' THEN 1 ELSE 0 END) AS shortlisted FROM recruitment_jobs").first(),
-        db.prepare("SELECT SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS total, SUM(CASE WHEN status IN ('needs_review', 'draft_failed', 'send_unknown') THEN 1 ELSE 0 END) AS needs_review FROM recruitment_applications").first(),
+        db.prepare("SELECT SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS total, SUM(CASE WHEN status IN ('needs_review', 'draft_failed', 'send_unknown') THEN 1 ELSE 0 END) AS needs_review, SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) AS drafts, SUM(CASE WHEN status = 'ready' THEN 1 ELSE 0 END) AS ats_ready, SUM(CASE WHEN status = 'draft_failed' THEN 1 ELSE 0 END) AS failed FROM recruitment_applications").first(),
         db.prepare('SELECT sent_count AS total FROM recruitment_submission_days WHERE day_sa = ?').bind(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())).first(),
         gmailConnectionStatus(db),
       ])
       return json({
         ok: true, configured: Boolean(gmail.connected && env.AI),
         agent: { status: settings?.agent_status || 'paused', dailyLimit: Math.min(50, settings?.daily_limit || 50), sentToday: today?.total || 0 },
-        counts: { discovered: jobs?.total || 0, shortlisted: jobs?.shortlisted || 0, applied: applications?.total || 0, needsReview: applications?.needs_review || 0 },
+        counts: {
+          discovered: jobs?.total || 0,
+          shortlisted: jobs?.shortlisted || 0,
+          applied: applications?.total || 0,
+          needsReview: applications?.needs_review || 0,
+          draftsWaiting: applications?.drafts || 0,
+          atsWaiting: applications?.ats_ready || 0,
+          failed: applications?.failed || 0,
+        },
         markets: ['South Africa', 'Remote international', 'United Kingdom & Europe', 'United States'],
         integrations: { gmail: Boolean(gmail.connected), gmailEmail: gmail.email, database: true, access: true, jobSources: true, workersAI: Boolean(env.AI) },
       })
     }
     if (subpath === '/applications' && request.method === 'GET') {
       const rows = await db.prepare(
-        'SELECT a.id, a.job_id, a.status, a.recipient_email, a.gmail_draft_id, a.submitted_at, a.created_at, a.updated_at, j.title AS job_title, j.company FROM recruitment_applications a LEFT JOIN recruitment_jobs j ON a.job_id = j.id ORDER BY a.created_at DESC LIMIT 50'
+        'SELECT a.id, a.job_id, a.status, a.recipient_email, a.gmail_draft_id, a.apply_url, a.cover_letter, a.submitted_at, a.created_at, a.updated_at, j.title AS job_title, j.company, j.url AS job_url FROM recruitment_applications a LEFT JOIN recruitment_jobs j ON a.job_id = j.id ORDER BY a.created_at DESC LIMIT 50'
       ).all()
       return json({ ok: true, applications: rows.results || [] })
     }
@@ -183,6 +235,25 @@ async function recruitment(request, env, ctx) {
       const result = await matchJobs(db, env)
       await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)').bind(identity, 'ai_match_jobs', JSON.stringify(result)).run()
       return json({ ok: true, ...result })
+    }
+    // Token-authenticated trigger for scheduled/manual runs when the Cloudflare Access
+    // session is not available (cron, curl, another device). Requires CRON_SECRET.
+    if (subpath === '/run' && request.method === 'POST') {
+      let payload = {}
+      try { payload = await request.json() } catch {}
+      const job = clean(payload.job, 40)
+      const steps = []
+      if (job === 'discover' || job === 'all') steps.push(['discover', await discoverJobs(db, env, true)])
+      if (job === 'purge') steps.push(['purge', { purged: await purgeUnappliableJobs(db) }])
+      if (job === 'promote') steps.push(['promote', { promoted: await promoteEmailEligibleJobs(db) }])
+      if (job === 'discover-email') steps.push(['discover', await discoverJobs(db, env, true, { requireEmail: true })])
+      if (job === 'match' || job === 'all') steps.push(['match', await matchJobs(db, env)])
+      if (job === 'draft' || job === 'all') steps.push(['draft', await autoDraftForShortlisted(db, env)])
+      if (job === 'apply' || job === 'all') steps.push(['apply', await autoApply(db, env)])
+      if (job === 'report') steps.push(['report', await sendDailyReport(db, env, true)])
+      await db.prepare('INSERT INTO recruitment_audit_log (actor, action, details) VALUES (?, ?, ?)')
+        .bind('cron-secret', 'run_' + (job || 'unknown'), JSON.stringify(steps.map(([k, v]) => ({ step: k, ...v })))).run()
+      return json({ ok: true, job, steps: steps.map(([k, v]) => ({ step: k, result: v })) })
     }
     if (subpath === '/discover' && request.method === 'POST') {
       let payload = {}
@@ -327,62 +398,79 @@ export default {
     if (url.pathname === '/mcp' || url.pathname.startsWith('/api/mcp')) {
       return handleMcp(request, env, ctx)
     }
-    if (url.pathname.startsWith('/api/dashboard/') || url.pathname.startsWith('/api/recruitment/')) return recruitment(request, env, ctx)
-    if (url.pathname === '/dashboard' || url.pathname.startsWith('/dashboard/')) {
-      return Response.redirect(new URL('/recruitment', request.url).href, 302)
+    if (url.pathname === '/api/agency/login' && request.method === 'GET') return accessLogin(request, env)
+    // Gmail connect / reconnect. The callback path is the one already registered
+    // with the Google OAuth client, so it keeps working.
+    if (url.pathname.startsWith('/api/recruitment/oauth/google/')) return recruitment(request, env, ctx)
+    // Mlambo I.T. Solutions — Agency Operating System. Every route below needs the
+    // same Cloudflare Access session; the recruitment engine is no longer routed.
+    if (url.pathname.startsWith('/api/agency')) {
+      // A cron-secret call is its own authorization, exactly as it is for the
+      // recruitment runs: it is used by the owner from a terminal, where a
+      // Cloudflare Access cookie cannot exist. Only the sequence run is exposed
+      // this way; everything else still needs the Access session.
+      const cronSecret = clean(env.CRON_SECRET, 200)
+      const isSecretRun = (url.pathname === '/api/agency/sequence/run' || url.pathname === '/api/agency/briefing/send'
+        || url.pathname === '/api/agency/reply/sync')
+        && request.method === 'POST' && Boolean(cronSecret)
+        && request.headers.get('x-cron-secret') === cronSecret
+      if (!isSecretRun && !(await verifyAccess(request, env))) return json({ ok: false, error: 'Cloudflare Access authentication required.' }, 401)
+      const origin = request.headers.get('origin')
+      if (request.method !== 'GET' && origin && new URL(origin).host !== url.host) return json({ ok: false, error: 'Forbidden origin.' }, 403)
+      const identity = isSecretRun ? 'cron-secret' : clean(request.headers.get('cf-access-authenticated-user-email') || request._accessEmail || '', 180)
+      if (!identity) return json({ ok: false, error: 'Could not identify the authenticated Access user.' }, 403)
+      return handleAgency(request, env, ctx, identity)
+    }
+    if (url.pathname === '/dashboard' || url.pathname === '/recruitment' || url.pathname.startsWith('/recruitment/')) {
+      // Came back from the Access login but still without a valid session: hand the
+      // browser to the dashboard, which explains it, instead of looping.
+      if (url.searchParams.has('relogin') && !(await verifyAccess(request, env))) {
+        return Response.redirect(new URL('/agency?login_failed=1', request.url).href, 302)
+      }
+      return Response.redirect(new URL('/agency', request.url).href, 302)
+    }
+    // Anyone opening the workspace without a live Access session is sent through
+    // the Access login instead of a page that can only say "session expired".
+    if (url.pathname === '/agency' && request.method === 'GET' && !url.searchParams.has('login_failed')
+      && !(await verifyAccess(request, env))) {
+      return accessLogin(request, env)
     }
     return env.ASSETS.fetch(request)
   },
 
   async scheduled(event, env, ctx) {
+    // The agency pipeline runs on this Worker. Reports are sent to the owner only,
+    // and only when Telegram or email is actually configured.
     const db = env.RECRUITMENT_DB
     if (!db) return
-    const scheduledDate = new Date(event.scheduledTime)
-    const hour = scheduledDate.getUTCHours()
-    const day = scheduledDate.getUTCDay() // 0 = Sunday
-
-    // 06:00 UTC — daily job discovery, AI match & auto-drafting (08:00 SAST)
-    if (hour === 6) {
-      try {
-        const result = await discoverJobs(db, env)
-        console.log('Cron discovery complete:', JSON.stringify(result))
-        if (env.AI) {
-          const matchResult = await matchJobs(db, env)
-          console.log('Cron AI match complete:', JSON.stringify(matchResult))
-        }
-        const applyResult = await autoApply(db, env)
-        console.log('Cron auto-apply complete:', JSON.stringify(applyResult))
-      } catch (e) {
-        console.error('Cron discovery failed:', e)
+    const cron = String(event.cron || '')
+    try {
+      if (/^0 (7|14|19) \* \* \*$/.test(cron) || cron === '0 7,14,19 * * *') {
+        // 07:00 UTC = 09:00 SAST, 14:00 UTC = 16:00 SAST, 19:00 UTC = 21:00 SAST.
+        // The same briefing goes to Telegram and to the connected Gmail inbox.
+        const { buildBriefing, sendBriefing } = await import('./agency-reports.js')
+        const briefing = await buildBriefing(db)
+        const result = await sendBriefing(env, briefing, db)
+        console.log('Agency briefing:', JSON.stringify({ cron, telegram: result.telegram, email: result.email }))
       }
-    }
-
-    // 16:00 UTC — daily email report (18:00 SAST)
-    if (hour === 16) {
-      try {
-        if (await shouldSendDailyReport(db)) {
-          const result = await sendDailyReport(db, env)
-          console.log('Daily report sent:', JSON.stringify(result))
-        } else {
-          console.log('Daily report already sent today, skipping.')
-        }
-      } catch (e) {
-        console.error('Daily report failed:', e)
+      if (cron === '0 * * * *') {
+        // Hourly housekeeping: read the inbox first so anyone who has answered is
+        // taken out of the sequence, then send only what is still due.
+        const { runSequences, syncReplies } = await import('./agency.js')
+        const replies = await syncReplies(db, env, { days: 14, limit: 50, actor: 'cron' })
+        console.log('Agency replies:', JSON.stringify({ checked: replies.checked, matched: replies.matched, reason: replies.reason }))
+        const report = await runSequences(db, env, { limit: 25, actor: 'cron' })
+        console.log('Agency sequence:', JSON.stringify({ ran: report.ran, sent: report.sent, failed: report.failed, skipped: report.skipped, reasons: report.reasons }))
       }
-    }
-
-    // 16:30 UTC Sunday — weekly email report (18:30 SAST Sunday)
-    if (hour === 16 && day === 0) {
-      try {
-        if (await shouldSendWeeklyReport(db)) {
-          const result = await sendWeeklyReport(db, env)
-          console.log('Weekly report sent:', JSON.stringify(result))
-        } else {
-          console.log('Weekly report already sent this week, skipping.')
-        }
-      } catch (e) {
-        console.error('Weekly report failed:', e)
+      if (cron === '0 5 * * 1') {
+        // Monday 05:00 UTC = 07:00 SAST — weekly revenue and pipeline summary.
+        const { buildBriefing, sendBriefing } = await import('./agency-reports.js')
+        const briefing = await buildBriefing(db, { weekly: true })
+        const result = await sendBriefing(env, briefing, db)
+        console.log('Agency weekly briefing:', JSON.stringify(result))
       }
+    } catch (error) {
+      console.error('Agency cron failed:', error)
     }
   },
 }

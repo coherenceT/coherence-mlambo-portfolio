@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import './dashboard.css'
 
 type Job = {
   id: string
@@ -20,7 +21,7 @@ type Overview = {
   ok: boolean
   configured: boolean
   agent: { status: string; dailyLimit: number; sentToday: number }
-  counts: { discovered: number; shortlisted: number; applied: number; needsReview: number }
+  counts: { discovered: number; shortlisted: number; applied: number; needsReview: number; draftsWaiting?: number; atsWaiting?: number; failed?: number }
   integrations: {
     gmail: boolean
     gmailEmail: string | null
@@ -31,41 +32,73 @@ type Overview = {
   }
 }
 
-const SOURCE_COLORS: Record<string, { bg: string; color: string }> = {
-  remotive:   { bg: 'rgba(139,92,246,0.18)',  color: '#a78bfa' },
-  arbeitnow:  { bg: 'rgba(249,115,22,0.18)',  color: '#fb923c' },
-  jobicy:     { bg: 'rgba(20,184,166,0.18)',   color: '#2dd4bf' },
-  himalayas:  { bg: 'rgba(99,102,241,0.18)',   color: '#818cf8' },
-  remoteok:   { bg: 'rgba(34,197,94,0.18)',    color: '#4ade80' },
-  adzuna:     { bg: 'rgba(59,123,255,0.18)',   color: '#6aa6ff' },
+type Application = {
+  id: string
+  job_id: string
+  status: string
+  recipient_email: string | null
+  gmail_draft_id: string | null
+  apply_url?: string | null
+  job_url?: string | null
+  submitted_at: string | null
+  created_at: string
+  job_title: string | null
+  company: string | null
+  cover_letter?: string | null
 }
 
-function sourceBadgeStyle(source: string) {
-  const c = SOURCE_COLORS[source] ?? { bg: 'rgba(255,255,255,0.08)', color: '#93a0b4' }
-  return { background: c.bg, color: c.color, border: `1px solid ${c.color}30` }
+type Activity = { time: string; text: string; kind: 'info' | 'good' | 'fail' }
+
+const SOURCE_COLORS: Record<string, string> = {
+  remotive: '#a78bfa',
+  arbeitnow: '#fb923c',
+  jobicy: '#2dd4bf',
+  himalayas: '#818cf8',
+  remoteok: '#4ade80',
+  adzuna: '#6aa6ff',
 }
 
-function eligibilityStyle(status: string): { background: string; color: string } {
+const sourceColor = (source: string) => SOURCE_COLORS[source.split('-')[0]] ?? '#93a0b4'
+
+function eligibilityBadge(status: string): { label: string; color: string; bg: string } {
   switch (status) {
-    case 'likely_eligible':  return { background: 'rgba(34,197,94,0.15)',   color: '#22c55e' }
-    case 'review_required':  return { background: 'rgba(245,158,11,0.15)',  color: '#f59e0b' }
-    case 'ineligible':       return { background: 'rgba(239,68,68,0.15)',   color: '#ef4444' }
-    default:                 return { background: 'rgba(255,255,255,0.07)', color: '#64748b' }
+    case 'likely_eligible': return { label: 'Eligible', color: '#2ee6a8', bg: 'rgba(46,230,168,0.14)' }
+    case 'review_required': return { label: 'Review', color: '#ffb224', bg: 'rgba(255,178,36,0.14)' }
+    case 'ineligible': return { label: 'Ineligible', color: '#ff5d5d', bg: 'rgba(255,93,93,0.14)' }
+    default: return { label: 'Unknown', color: '#8e9bb0', bg: 'rgba(142,155,176,0.14)' }
   }
 }
 
-function statusStyle(status: string): { background: string; color: string } {
+function statusBadge(status: string): { label: string; color: string; bg: string } {
   switch (status) {
-    case 'shortlisted':   return { background: 'rgba(59,123,255,0.18)',  color: '#3b7bff' }
-    case 'not_suitable':  return { background: 'rgba(239,68,68,0.15)',   color: '#ef4444' }
-    default:              return { background: 'rgba(100,116,139,0.18)', color: '#64748b' }
+    case 'shortlisted': return { label: 'Shortlisted', color: '#7fb0ff', bg: 'rgba(76,141,255,0.16)' }
+    case 'discovered': return { label: 'Discovered', color: '#8e9bb0', bg: 'rgba(142,155,176,0.13)' }
+    case 'not_suitable': return { label: 'Not suitable', color: '#ff8a8a', bg: 'rgba(255,93,93,0.12)' }
+    default: return { label: status.replace(/_/g, ' '), color: '#8e9bb0', bg: 'rgba(142,155,176,0.13)' }
   }
+}
+
+function scoreColor(score: number) {
+  if (score >= 70) return '#2ee6a8'
+  if (score >= 40) return '#ffb224'
+  return '#8e9bb0'
 }
 
 function formatDate(iso: string) {
   try {
-    return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+    return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
   } catch { return iso }
+}
+
+function secondsAgo(date: Date) {
+  const s = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000))
+  if (s < 5) return 'just now'
+  if (s < 60) return `${s}s ago`
+  return `${Math.floor(s / 60)}m ago`
+}
+
+function clock(date: Date) {
+  return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
 export default function DashboardPage() {
@@ -74,17 +107,39 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [authError, setAuthError] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
-  const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null)
+  const [toast, setToast] = useState<{ text: string; ok: boolean } | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [activity, setActivity] = useState<Activity[]>([])
+  const [query, setQuery] = useState('')
+  const [queue, setQueue] = useState<Application[]>([])
 
-  // Filters
-  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [statusFilter, setStatusFilter] = useState<string>('shortlisted')
   const [eligibilityFilter, setEligibilityFilter] = useState<string>('all')
 
-  const fetchData = useCallback(async () => {
+  const toastTimer = useRef<number | null>(null)
+  const [, setTick] = useState(0)
+
+  useEffect(() => {
+    const t = window.setInterval(() => setTick(n => n + 1), 1000)
+    return () => window.clearInterval(t)
+  }, [])
+
+  const log = useCallback((text: string, kind: Activity['kind'] = 'info') => {
+    setActivity(prev => [{ time: clock(new Date()), text, kind }, ...prev].slice(0, 40))
+  }, [])
+
+  const showToast = useCallback((text: string, ok: boolean) => {
+    setToast({ text, ok })
+    if (toastTimer.current) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(null), 7000)
+  }, [])
+
+  const fetchData = useCallback(async (silent = true) => {
     try {
-      const [ovRes, jobsRes] = await Promise.all([
+      const [ovRes, jobsRes, appRes] = await Promise.all([
         fetch('/api/dashboard/overview', { credentials: 'same-origin' }),
         fetch('/api/dashboard/jobs?limit=100', { credentials: 'same-origin' }),
+        fetch('/api/dashboard/applications', { credentials: 'same-origin' }),
       ])
 
       if (ovRes.status === 401 || ovRes.status === 403 || jobsRes.status === 401 || jobsRes.status === 403) {
@@ -95,25 +150,30 @@ export default function DashboardPage() {
 
       const ovData: Overview = await ovRes.json()
       const jobsData: { jobs?: Job[] } = await jobsRes.json()
+      const appData: { applications?: Application[] } = appRes.ok ? await appRes.json() : {}
 
       setOverview(ovData)
       setJobs(jobsData.jobs ?? [])
+      setQueue(appData.applications ?? [])
       setLastUpdated(new Date())
       setAuthError(false)
+      if (!silent) log('Data refreshed from the live database.', 'good')
     } catch {
-      // network error — keep showing stale data
+      if (!silent) showToast('Could not reach the worker. Showing the last known data.', false)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [log, showToast])
 
   useEffect(() => {
     fetchData()
-    const interval = setInterval(fetchData, 60_000)
-    return () => clearInterval(interval)
+    const interval = window.setInterval(() => fetchData(), 30_000)
+    return () => window.clearInterval(interval)
   }, [fetchData])
 
-  const postAction = async (url: string, body?: Record<string, string>) => {
+  const run = async (key: string, url: string, label: string, body?: Record<string, string>) => {
+    setBusy(key)
+    log(label + ' started…')
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -121,60 +181,81 @@ export default function DashboardPage() {
         headers: { 'Content-Type': 'application/json' },
         body: body ? JSON.stringify(body) : undefined,
       })
-      const data = await res.json()
-      setNotice({ text: data.message ?? data.error ?? (res.ok ? 'Done.' : 'Error.'), ok: res.ok })
-      fetchData()
-    } catch (e) {
-      setNotice({ text: 'Network error.', ok: false })
+      const data = await res.json().catch(() => ({}))
+      const text: string = data.message ?? data.error ?? (res.ok ? 'Done.' : 'Request failed.')
+      showToast(text, res.ok)
+      log(text, res.ok ? 'good' : 'fail')
+      await fetchData()
+    } catch {
+      showToast('Network error — the worker did not answer.', false)
+      log(label + ' failed: network error.', 'fail')
+    } finally {
+      setBusy(null)
     }
-    setTimeout(() => setNotice(null), 6000)
   }
 
-  const handleDraftApplication = (jobId: string, company: string) => {
-    const cleanCompany = company.toLowerCase().replace(/[^a-z0-9]/g, '') || 'company'
+  const draftFor = (job: Job) => {
+    const guess = job.company.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24)
     const recipient = window.prompt(
-      `Create tailored Gmail application draft for ${company}.\nEnter recipient / HR email:`,
-      `careers@${cleanCompany}.com`
+      `Create a tailored Gmail draft for "${job.title}" at ${job.company}.\n\nPaste the employer / recruiter email address from the listing:`,
+      guess ? `careers@${guess}.com` : ''
     )
     if (!recipient) return
-    postAction('/api/dashboard/applications/draft', {
-      jobId,
+    run('draft-' + job.id, '/api/dashboard/applications/draft', `Draft for ${job.company}`, {
+      jobId: job.id,
       recipientEmail: recipient.trim(),
     })
   }
 
-  // Filtered jobs
-  const filteredJobs = jobs.filter(j => {
-    const statusOk =
-      statusFilter === 'all' ||
-      (statusFilter === 'shortlisted' && j.status === 'shortlisted') ||
-      (statusFilter === 'discovered' && j.status === 'discovered') ||
-      (statusFilter === 'not_suitable' && j.status === 'not_suitable')
-    const eligOk =
-      eligibilityFilter === 'all' ||
-      (eligibilityFilter === 'eligible' && j.eligibility_status === 'likely_eligible') ||
-      (eligibilityFilter === 'review' && j.eligibility_status === 'review_required') ||
-      (eligibilityFilter === 'ineligible' && j.eligibility_status === 'ineligible')
-    return statusOk && eligOk
-  })
+  const skipDraft = (app: Application) => {
+    if (!window.confirm(`Skip ${app.job_title || 'this application'} at ${app.company || 'the employer'}? The draft will not be sent.`)) return
+    run('skip-' + app.id, '/api/dashboard/applications/skip', `Skip ${app.company || 'application'}`, { applicationId: app.id })
+  }
 
-  // Source counts
-  const sourceCounts = jobs.reduce<Record<string, number>>((acc, j) => {
+  const sendDraft = (app: Application) => {
+    const who = app.recipient_email || 'the employer'
+    const review = `Role: ${app.job_title || 'Unknown role'} at ${app.company || 'Unknown company'}\nTo: ${who}\n\n${app.cover_letter || 'Cover letter unavailable.'}\n\nSend this application? It leaves Gmail and cannot be recalled.`
+    if (!window.confirm(review)) return
+    run('send-' + app.id, '/api/dashboard/applications/send', `Send to ${app.company || who}`, { applicationId: app.id })
+  }
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return jobs.filter(j => {
+      const statusOk =
+        statusFilter === 'all' ||
+        (statusFilter === 'shortlisted' && j.status === 'shortlisted') ||
+        (statusFilter === 'discovered' && j.status === 'discovered') ||
+        (statusFilter === 'not_suitable' && j.status === 'not_suitable')
+      const eligOk =
+        eligibilityFilter === 'all' ||
+        (eligibilityFilter === 'eligible' && j.eligibility_status === 'likely_eligible') ||
+        (eligibilityFilter === 'review' && j.eligibility_status === 'review_required') ||
+        (eligibilityFilter === 'ineligible' && j.eligibility_status === 'ineligible')
+      const queryOk = !q || j.title.toLowerCase().includes(q) || j.company.toLowerCase().includes(q) || j.location.toLowerCase().includes(q)
+      return statusOk && eligOk && queryOk
+    })
+  }, [jobs, statusFilter, eligibilityFilter, query])
+
+  const sourceCounts = useMemo(() => jobs.reduce<Record<string, number>>((acc, j) => {
     acc[j.source] = (acc[j.source] ?? 0) + 1
     return acc
-  }, {})
+  }, {}), [jobs])
+
+  const readyCount = jobs.filter(j => j.status === 'shortlisted' && j.eligibility_status === 'likely_eligible').length
+  const reviewCount = jobs.filter(j => j.status === 'shortlisted' && j.eligibility_status !== 'likely_eligible').length
 
   if (authError) {
     return (
-      <div style={styles.centreScreen}>
-        <div style={styles.authCard}>
-          <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>🔐</div>
-          <h2 style={{ fontFamily: "'Space Grotesk', sans-serif", color: '#f2f5fa', marginBottom: '0.5rem' }}>
-            Authentication Required
-          </h2>
-          <p style={{ color: '#93a0b4', lineHeight: 1.6 }}>
-            Access this page through your Cloudflare Access login.
-          </p>
+      <div className="rc">
+        <div className="rc-gate">
+          <div className="rc-gate-card">
+            <div style={{ fontSize: '2.4rem', marginBottom: '0.8rem' }}>🔐</div>
+            <h2 style={{ fontFamily: "'Space Grotesk', sans-serif", margin: '0 0 0.5rem' }}>Authentication required</h2>
+            <p style={{ color: 'var(--rc-muted)', lineHeight: 1.6, margin: 0 }}>
+              Open this dashboard through your Cloudflare Access login.
+            </p>
+          </div>
         </div>
       </div>
     )
@@ -183,584 +264,325 @@ export default function DashboardPage() {
   const ag = overview?.agent
   const counts = overview?.counts
   const integrations = overview?.integrations
+  const quotaPct = ag ? Math.min(100, (ag.sentToday / Math.max(ag.dailyLimit, 1)) * 100) : 0
 
   return (
-    <div style={styles.page}>
-      {/* ── Header ── */}
-      <header style={styles.header}>
-        <div style={styles.headerInner}>
-          <div>
-            <h1 style={styles.headerTitle}>🤖 Recruitment Command Centre</h1>
-            {lastUpdated && (
-              <p style={styles.headerSub}>Last updated: {lastUpdated.toLocaleTimeString()}</p>
-            )}
+    <div className="rc">
+      {/* Header */}
+      <header className="rc-top">
+        <div className="rc-top-inner">
+          <div className="rc-brand">
+            <div className="rc-mark">🤖</div>
+            <div>
+              <h1 className="rc-title">Recruitment Command Centre</h1>
+              <p className="rc-sub">
+                {lastUpdated ? `Live · synced ${secondsAgo(lastUpdated)}` : 'Connecting…'} · auto-refresh 30s
+              </p>
+            </div>
           </div>
-          <button style={styles.btnRefresh} onClick={fetchData} disabled={loading}>
-            {loading ? 'Refreshing…' : '↻ Refresh'}
+          <span className="rc-live"><span className="rc-pulse" /> Live</span>
+          <button className={`rc-btn ${loading ? 'spin' : ''}`} onClick={() => fetchData(false)} disabled={loading}>
+            ↻ Refresh
           </button>
         </div>
       </header>
 
-      <main style={styles.main}>
-        {/* ── Stats grid ── */}
-        <div style={styles.statsGrid}>
-          <StatCard label="Total Discovered" value={counts?.discovered ?? '—'} icon="🔍" />
-          <StatCard label="Shortlisted" value={counts?.shortlisted ?? '—'} icon="⭐" accent />
-          <StatCard label="Applications Sent" value={counts?.applied ?? '—'} icon="📨" />
-          <StatCard label="Needs Review" value={counts?.needsReview ?? '—'} icon="👁" warn />
-          <StatCard
-            label="Today's Quota"
-            value={ag ? `${ag.sentToday} / ${ag.dailyLimit}` : '—'}
-            icon="📊"
-            progress={ag ? ag.sentToday / Math.max(ag.dailyLimit, 1) : undefined}
-          />
+      <main className="rc-main">
+        {/* Stats */}
+        <div className="rc-stats">
+          <Stat label="Discovered" value={counts?.discovered ?? '—'} icon="🔍" accent="rgba(142,155,176,0.9)"
+            foot={`${Object.keys(sourceCounts).length} sources`} />
+          <Stat label="Shortlisted" value={counts?.shortlisted ?? '—'} icon="⭐" accent="rgba(76,141,255,0.95)"
+            foot={`${readyCount} ready to apply`} />
+          <Stat label="Applications sent" value={counts?.applied ?? '—'} icon="📨" accent="rgba(46,230,168,0.95)"
+            foot={counts?.applied ? 'confirmed by Gmail' : 'none yet'} />
+          <Stat label="Needs review" value={counts?.needsReview ?? '—'} icon="👁" accent="rgba(255,178,36,0.95)"
+            foot={`${reviewCount} eligibility checks`} />
+          <div className="rc-stat" style={{ ['--rc-accent' as string]: 'rgba(76,141,255,0.85)' }}>
+            <div className="rc-stat-label"><span>📊</span> Today's quota</div>
+            <div className="rc-stat-value">{ag ? `${ag.sentToday} / ${ag.dailyLimit}` : '—'}</div>
+            <div className="rc-bar"><span style={{ width: `${quotaPct}%` }} /></div>
+            <div className="rc-stat-foot">South African time</div>
+          </div>
         </div>
 
-        {/* ── Agent status bar ── */}
-        {ag && (
-          <div style={styles.agentBar}>
-            <div style={styles.agentStatus}>
-              <span style={{
-                ...styles.dot,
-                background: ag.status === 'running' ? '#22c55e' : ag.status === 'paused' ? '#f59e0b' : '#64748b',
-              }} />
-              <span style={{ color: '#f2f5fa', fontWeight: 600, textTransform: 'capitalize' as const }}>
-                Agent: {ag.status}
-              </span>
+        {/* Controls */}
+        <section className="rc-panel">
+          <div className="rc-panel-head">
+            <h2 className="rc-panel-title">Agent controls</h2>
+            <div className="rc-agent">
+              <span className={`rc-dot ${ag?.status === 'running' ? 'on' : ag?.status === 'paused' ? 'off' : 'dead'}`} />
+              {ag ? ag.status : 'unknown'}
             </div>
-            <div style={styles.agentActions}>
-              <button
-                style={styles.btnAction}
-                onClick={() => postAction('/api/dashboard/control', { action: ag.status === 'paused' ? 'start' : 'pause' })}
-              >
-                {ag.status === 'paused' ? '▶ Resume' : '⏸ Pause'}
+            <div className="rc-spacer" />
+            <div className="rc-controls">
+              <button className="rc-btn" disabled={busy !== null}
+                onClick={() => run('control', '/api/dashboard/control', ag?.status === 'paused' ? 'Resume agent' : 'Pause agent',
+                  { action: ag?.status === 'paused' ? 'start' : 'pause' })}>
+                {ag?.status === 'paused' ? '▶ Resume' : '⏸ Pause'}
               </button>
-              <button style={styles.btnAction} onClick={() => postAction('/api/dashboard/discover', { force: 'true' })}>
+              <button className={`rc-btn ${busy === 'discover' ? 'spin' : ''}`} disabled={busy !== null}
+                onClick={() => run('discover', '/api/dashboard/discover', 'Discovery run', { force: 'true' })}>
                 🔍 Discover
               </button>
-              <button style={styles.btnAction} onClick={() => postAction('/api/dashboard/match')}>
+              <button className={`rc-btn ${busy === 'match' ? 'spin' : ''}`} disabled={busy !== null}
+                onClick={() => run('match', '/api/dashboard/match', 'AI matching')}>
                 🤖 AI Match
               </button>
-              <button style={{ ...styles.btnAction, ...styles.btnPrimary }} onClick={() => postAction('/api/dashboard/applications/auto-draft')}>
+              <button className={`rc-btn primary ${busy === 'draft' ? 'spin' : ''}`} disabled={busy !== null}
+                onClick={() => run('draft', '/api/dashboard/applications/auto-draft', 'Auto-draft')}>
                 📝 Auto-Draft
               </button>
-              <button style={{ ...styles.btnAction, ...styles.btnPrimary, background: '#16a34a', borderColor: '#22c55e' }} onClick={() => postAction('/api/dashboard/applications/auto-apply')}>
-                ⚡ Auto-Apply (Send)
+              <button className={`rc-btn go ${busy === 'apply' ? 'spin' : ''}`} disabled={busy !== null}
+                onClick={() => run('apply', '/api/dashboard/applications/auto-apply', 'Auto-apply')}>
+                ⚡ Auto-Apply
               </button>
-              <button style={styles.btnAction} onClick={() => postAction('/api/dashboard/report/test')}>
-                📧 Test Report
+              <button className={`rc-btn ghost ${busy === 'report' ? 'spin' : ''}`} disabled={busy !== null}
+                onClick={() => run('report', '/api/dashboard/report/test', 'Telegram report test')}>
+                📧 Test report
               </button>
             </div>
           </div>
-        )}
 
-        {/* ── Source badges ── */}
-        {Object.keys(sourceCounts).length > 0 && (
-          <div style={styles.sourceRow}>
-            {Object.entries(sourceCounts).map(([src, count]) => (
-              <span key={src} style={{ ...styles.sourcePill, ...sourceBadgeStyle(src) }}>
-                {src} <strong>{count}</strong>
-              </span>
-            ))}
+          {/* Pipeline */}
+          <div className="rc-pipe">
+            <div className="rc-pipe-step"><b>{counts?.discovered ?? '—'}</b><span>Discovered</span></div>
+            <div className="rc-pipe-step"><b>{counts?.shortlisted ?? '—'}</b><span>Shortlisted</span></div>
+            <div className="rc-pipe-step"><b>{readyCount}</b><span>Eligible &amp; ready</span></div>
+            <div className="rc-pipe-step"><b>{counts?.applied ?? '—'}</b><span>Sent via Gmail</span></div>
+            <div className="rc-pipe-step"><b>{ag ? `${ag.sentToday}/${ag.dailyLimit}` : '—'}</b><span>Daily slots used</span></div>
           </div>
-        )}
 
-        {/* ── Notice ── */}
-        {notice && (
-          <div style={{ ...styles.notice, borderColor: notice.ok ? '#22c55e' : '#ef4444', color: notice.ok ? '#4ade80' : '#f87171' }}>
-            {notice.text}
-          </div>
-        )}
+          {Object.keys(sourceCounts).length > 0 && (
+            <div className="rc-chips" style={{ marginTop: '0.85rem' }}>
+              {Object.entries(sourceCounts).sort((a, b) => b[1] - a[1]).map(([src, n]) => (
+                <span key={src} className="rc-badge" style={{ color: sourceColor(src), background: `${sourceColor(src)}22`, borderColor: `${sourceColor(src)}44` }}>
+                  {src} <strong>{n}</strong>
+                </span>
+              ))}
+            </div>
+          )}
+        </section>
 
-        {/* ── Filters ── */}
-        <div style={styles.filterRow}>
-          <div style={styles.filterGroup}>
-            <span style={styles.filterLabel}>Status:</span>
-            {(['all', 'shortlisted', 'discovered', 'not_suitable'] as const).map(f => (
-              <button
-                key={f}
-                style={{ ...styles.filterTab, ...(statusFilter === f ? styles.filterTabActive : {}) }}
-                onClick={() => setStatusFilter(f)}
-              >
-                {f === 'all' ? 'All' : f === 'not_suitable' ? 'Not Suitable' : f.charAt(0).toUpperCase() + f.slice(1)}
-              </button>
-            ))}
+        {/* Jobs */}
+        <section className="rc-panel">
+          <div className="rc-panel-head">
+            <h2 className="rc-panel-title">Jobs <small>{filtered.length} shown of {jobs.length}</small></h2>
           </div>
-          <div style={styles.filterGroup}>
-            <span style={styles.filterLabel}>Eligibility:</span>
-            {(['all', 'eligible', 'review', 'ineligible'] as const).map(f => (
-              <button
-                key={f}
-                style={{ ...styles.filterTab, ...(eligibilityFilter === f ? styles.filterTabActive : {}) }}
-                onClick={() => setEligibilityFilter(f)}
-              >
-                {f === 'all' ? 'All' : f === 'eligible' ? 'Eligible' : f === 'review' ? 'Review' : 'Ineligible'}
-              </button>
-            ))}
-          </div>
-        </div>
 
-        {/* ── Jobs table ── */}
-        <div style={styles.card}>
-          <div style={{ overflowX: 'auto' as const }}>
-            {filteredJobs.length === 0 ? (
-              <div style={styles.emptyState}>
-                <div style={{ fontSize: '2.5rem', marginBottom: '0.75rem' }}>📭</div>
-                <p style={{ color: '#93a0b4' }}>No jobs match the current filters.</p>
+          <div className="rc-filters" style={{ marginBottom: '0.85rem' }}>
+            <div className="rc-chips">
+              {([['shortlisted', 'Shortlisted'], ['discovered', 'Discovered'], ['not_suitable', 'Not suitable'], ['all', 'All']] as const).map(([key, label]) => (
+                <button key={key} className={`rc-chip ${statusFilter === key ? 'on' : ''}`} onClick={() => setStatusFilter(key)}>{label}</button>
+              ))}
+            </div>
+            <div className="rc-chips">
+              {([['all', 'Any eligibility'], ['eligible', 'Eligible'], ['review', 'Review'], ['ineligible', 'Ineligible']] as const).map(([key, label]) => (
+                <button key={key} className={`rc-chip ${eligibilityFilter === key ? 'on' : ''}`} onClick={() => setEligibilityFilter(key)}>{label}</button>
+              ))}
+            </div>
+            <input className="rc-search" placeholder="Search title, company or location…" value={query} onChange={e => setQuery(e.target.value)} />
+          </div>
+
+          <div className="rc-table-wrap">
+            {filtered.length === 0 ? (
+              <div className="rc-empty">
+                <div style={{ fontSize: '2.2rem', marginBottom: '0.5rem' }}>📭</div>
+                Nothing matches these filters.
               </div>
             ) : (
-              <table style={styles.table}>
+              <table className="rc-table">
                 <thead>
                   <tr>
-                    {['Title / Company', 'Source', 'Location', 'Match %', 'Eligibility', 'Status', 'Date', 'Actions'].map(h => (
-                      <th key={h} style={styles.th}>{h}</th>
-                    ))}
+                    <th>Role</th>
+                    <th>Source</th>
+                    <th>Location</th>
+                    <th>Match</th>
+                    <th>Eligibility</th>
+                    <th>Status</th>
+                    <th>Added</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredJobs.map(job => (
-                    <tr key={job.id} style={styles.tr}>
-                      <td style={styles.td}>
-                        <div style={styles.jobTitle}>{job.title}</div>
-                        <div style={styles.jobCompany}>{job.company}</div>
-                      </td>
-                      <td style={styles.td}>
-                        <span style={{ ...styles.badge, ...sourceBadgeStyle(job.source) }}>{job.source}</span>
-                      </td>
-                      <td style={{ ...styles.td, color: '#93a0b4', fontSize: '0.82rem' }}>{job.location || '—'}</td>
-                      <td style={styles.td}>
-                        <span style={{
-                          ...styles.badge,
-                          background: job.match_score >= 70
-                            ? 'rgba(34,197,94,0.15)'
-                            : job.match_score >= 40
-                            ? 'rgba(245,158,11,0.15)'
-                            : 'rgba(100,116,139,0.15)',
-                          color: job.match_score >= 70 ? '#22c55e' : job.match_score >= 40 ? '#f59e0b' : '#64748b',
-                        }}>
-                          {job.match_score != null ? `${Math.round(job.match_score)}%` : '—'}
-                        </span>
-                      </td>
-                      <td style={styles.td}>
-                        <span style={{ ...styles.badge, ...eligibilityStyle(job.eligibility_status) }}>
-                          {job.eligibility_status?.replace(/_/g, ' ') || 'unknown'}
-                        </span>
-                      </td>
-                      <td style={styles.td}>
-                        <span style={{ ...styles.badge, ...statusStyle(job.status) }}>
-                          {job.status?.replace(/_/g, ' ') || '—'}
-                        </span>
-                      </td>
-                      <td style={{ ...styles.td, color: '#93a0b4', fontSize: '0.82rem', whiteSpace: 'nowrap' as const }}>
-                        {formatDate(job.discovered_at)}
-                      </td>
-                      <td style={styles.td}>
-                        <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                          <button
-                            style={styles.actionBtn}
-                            onClick={() => handleDraftApplication(job.id, job.company)}
-                            title="Create tailored application draft in your Gmail account"
-                          >
-                            Draft
-                          </button>
-                          <a
-                            href={job.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={styles.actionBtnGhost}
-                            title="Open original job posting"
-                          >
-                            View ↗
-                          </a>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {filtered.map(job => {
+                    const el = eligibilityBadge(job.eligibility_status)
+                    const st = statusBadge(job.status)
+                    return (
+                      <tr key={job.id}>
+                        <td>
+                          <div className="rc-job-title">{job.title}</div>
+                          <div className="rc-job-company">{job.company}</div>
+                        </td>
+                        <td>
+                          <span className="rc-badge" style={{ color: sourceColor(job.source), background: `${sourceColor(job.source)}1f`, borderColor: `${sourceColor(job.source)}3d` }}>
+                            {job.source}
+                          </span>
+                        </td>
+                        <td style={{ color: 'var(--rc-muted)', fontSize: '0.8rem', maxWidth: 190 }}>{job.location || '—'}</td>
+                        <td>
+                          <div className="rc-score">
+                            <span style={{ color: scoreColor(job.match_score), fontWeight: 700, fontSize: '0.82rem', minWidth: 34 }}>
+                              {job.match_score ? `${Math.round(job.match_score)}%` : '—'}
+                            </span>
+                            <span className="rc-score-bar">
+                              <span style={{ width: `${Math.min(100, job.match_score || 0)}%`, background: scoreColor(job.match_score) }} />
+                            </span>
+                          </div>
+                        </td>
+                        <td><span className="rc-badge" style={{ color: el.color, background: el.bg }}>{el.label}</span></td>
+                        <td><span className="rc-badge" style={{ color: st.color, background: st.bg }}>{st.label}</span></td>
+                        <td style={{ color: 'var(--rc-muted)', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{formatDate(job.discovered_at)}</td>
+                        <td>
+                          <div className="rc-actions">
+                            <button className={`rc-btn tiny ${busy === 'draft-' + job.id ? 'spin' : ''}`} disabled={busy !== null}
+                              onClick={() => draftFor(job)} title="Create a tailored Gmail draft">
+                              Draft
+                            </button>
+                            <a className="rc-link" href={job.url} target="_blank" rel="noopener noreferrer">View ↗</a>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             )}
           </div>
-        </div>
+        </section>
 
-        {/* ── Integrations ── */}
-        <div style={styles.card}>
-          <h3 style={styles.sectionTitle}>Integrations</h3>
-          <div style={styles.integrationsGrid}>
-            <IntegrationItem
-              label="Gmail"
-              ok={integrations?.gmail ?? false}
-              detail={integrations?.gmailEmail ?? undefined}
-              action={!integrations?.gmail ? (
-                <a
-                  href="/api/recruitment/oauth/google/start"
-                  style={{
-                    display: 'inline-block',
-                    marginTop: 6,
-                    padding: '3px 10px',
-                    borderRadius: 6,
-                    background: '#3b7bff',
-                    color: '#fff',
-                    fontSize: '0.75rem',
-                    textDecoration: 'none',
-                    fontWeight: 600,
-                  }}
-                >
-                  Connect Gmail ↗
-                </a>
-              ) : undefined}
-            />
-            <IntegrationItem label="Database" ok={integrations?.database ?? false} />
-            <IntegrationItem label="Workers AI" ok={integrations?.workersAI ?? false} />
-            <IntegrationItem label="Job Sources" ok={integrations?.jobSources ?? false} />
-            <IntegrationItem label="Access Auth" ok={integrations?.access ?? false} />
+        {/* Submission queue */}
+        <section className="rc-panel">
+          <div className="rc-panel-head">
+            <h2 className="rc-panel-title">Submission queue <small>{queue.length} records</small></h2>
+            <div className="rc-spacer" />
+            <span className="rc-badge" style={{ color: '#7fb0ff', background: 'rgba(76,141,255,0.16)' }}>
+              {queue.filter(a => a.status === 'draft').length} drafts to send
+            </span>
+            <span className="rc-badge" style={{ color: '#ffb224', background: 'rgba(255,178,36,0.14)' }}>
+              {queue.filter(a => a.status === 'ready').length} on employer pages
+            </span>
           </div>
+          {queue.length === 0 ? (
+            <p style={{ color: 'var(--rc-muted)', fontSize: '0.84rem', margin: 0 }}>
+              No applications prepared yet. Run <strong>Auto-Draft</strong> to prepare applications for shortlisted roles —
+              only roles whose listing publishes a hiring email or an employer application page are used.
+            </p>
+          ) : (
+            <div className="rc-table-wrap">
+              <table className="rc-table">
+                <thead>
+                  <tr><th>Role</th><th>Channel</th><th>Status</th><th>Prepared</th><th>Action</th></tr>
+                </thead>
+                <tbody>
+                  {queue.slice(0, 12).map(app => {
+                    const st = statusBadge(app.status)
+                    const isEmail = Boolean(app.recipient_email)
+                    return (
+                      <tr key={app.id}>
+                        <td>
+                          <div className="rc-job-title">{app.job_title || 'Unknown role'}</div>
+                          <div className="rc-job-company">{app.company || '—'}</div>
+                        </td>
+                        <td style={{ color: 'var(--rc-muted)', fontSize: '0.8rem' }}>{isEmail ? app.recipient_email : 'Employer application page'}</td>
+                        <td><span className="rc-badge" style={{ color: st.color, background: st.bg }}>{st.label}</span></td>
+                        <td style={{ color: 'var(--rc-muted)', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{formatDate(app.created_at)}</td>
+                        <td>
+                          {app.status === 'draft' && isEmail ? (
+                            <div className="rc-actions">
+                              <button className={`rc-btn tiny ${busy === 'send-' + app.id ? 'spin' : ''}`} disabled={busy !== null} onClick={() => sendDraft(app)}>
+                                Review &amp; Send
+                              </button>
+                              <button className="rc-btn tiny ghost" disabled={busy !== null} onClick={() => skipDraft(app)}>
+                                Skip
+                              </button>
+                            </div>
+                          ) : app.status === 'ready' ? (
+                            app.apply_url || app.job_url ? (
+                              <a className="rc-link" href={(app.apply_url || app.job_url) as string} target="_blank" rel="noopener noreferrer">Apply ↗</a>
+                            ) : (
+                              <span style={{ color: 'var(--rc-muted)', fontSize: '0.76rem' }}>No application link</span>
+                            )
+                          ) : (
+                            <span style={{ color: 'var(--rc-muted)', fontSize: '0.76rem' }}>{st.label}</span>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* Activity + integrations */}
+        <div style={{ display: 'grid', gap: '1.1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+          <section className="rc-panel">
+            <div className="rc-panel-head">
+              <h2 className="rc-panel-title">Activity <small>this session</small></h2>
+              <div className="rc-spacer" />
+              {activity.length > 0 && (
+                <button className="rc-btn tiny ghost" onClick={() => setActivity([])}>Clear</button>
+              )}
+            </div>
+            {activity.length === 0 ? (
+              <p style={{ color: 'var(--rc-muted)', fontSize: '0.84rem', margin: 0 }}>
+                Actions you run here appear with their result. The feed is not a database log — it clears on reload.
+              </p>
+            ) : (
+              <div className="rc-feed">
+                {activity.map((a, i) => (
+                  <div key={i} className={`rc-feed-item ${a.kind === 'fail' ? 'fail' : a.kind === 'good' ? 'good' : ''}`}>
+                    <span className="rc-feed-time">{a.time}</span>
+                    <span className="rc-feed-text">{a.text}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="rc-panel">
+            <div className="rc-panel-head"><h2 className="rc-panel-title">Integrations</h2></div>
+            <div className="rc-integs">
+              <Integ label="Gmail" ok={integrations?.gmail ?? false} detail={integrations?.gmailEmail ?? undefined}
+                action={!integrations?.gmail ? <a className="rc-link" href="/api/recruitment/oauth/google/start">Connect ↗</a> : undefined} />
+              <Integ label="Database" ok={integrations?.database ?? false} />
+              <Integ label="Workers AI" ok={integrations?.workersAI ?? false} />
+              <Integ label="Job sources" ok={integrations?.jobSources ?? false} />
+              <Integ label="Access auth" ok={integrations?.access ?? false} />
+            </div>
+          </section>
         </div>
       </main>
+
+      {toast && <div className={`rc-toast ${toast.ok ? 'ok' : 'err'}`}>{toast.text}</div>}
     </div>
   )
 }
 
 /* ── Sub-components ── */
 
-function StatCard({
-  label, value, icon, accent, warn, progress,
-}: {
-  label: string
-  value: string | number
-  icon: string
-  accent?: boolean
-  warn?: boolean
-  progress?: number
-}) {
+function Stat({ label, value, icon, accent, foot }: { label: string; value: string | number; icon: string; accent: string; foot?: string }) {
   return (
-    <div style={{
-      ...styles.card,
-      borderColor: accent ? 'rgba(59,123,255,0.35)' : warn ? 'rgba(245,158,11,0.3)' : undefined,
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-        <span style={{ fontSize: '1.1rem' }}>{icon}</span>
-        <span style={styles.statLabel}>{label}</span>
-      </div>
-      <div style={{ ...styles.statValue, color: accent ? '#6aa6ff' : warn ? '#f59e0b' : '#f2f5fa' }}>
-        {value}
-      </div>
-      {progress !== undefined && (
-        <div style={styles.progressTrack}>
-          <div style={{ ...styles.progressBar, width: `${Math.min(progress * 100, 100)}%` }} />
-        </div>
-      )}
+    <div className="rc-stat" style={{ ['--rc-accent' as string]: accent }}>
+      <div className="rc-stat-label"><span>{icon}</span> {label}</div>
+      <div className="rc-stat-value">{value}</div>
+      {foot && <div className="rc-stat-foot">{foot}</div>}
     </div>
   )
 }
 
-function IntegrationItem({ label, ok, detail, action }: { label: string; ok: boolean; detail?: string; action?: React.ReactNode }) {
+function Integ({ label, ok, detail, action }: { label: string; ok: boolean; detail?: string; action?: React.ReactNode }) {
   return (
-    <div style={styles.integrationItem}>
-      <span style={{ ...styles.dot, background: ok ? '#22c55e' : '#ef4444', flexShrink: 0 }} />
+    <div className="rc-integ">
+      <span className="rc-dot" style={{ background: ok ? '#2ee6a8' : '#ff5d5d', marginTop: 5, flexShrink: 0 }} />
       <div>
-        <div style={{ color: '#f2f5fa', fontSize: '0.88rem', fontWeight: 600 }}>{label}</div>
-        {detail && <div style={{ color: '#93a0b4', fontSize: '0.78rem' }}>{detail}</div>}
-        <div style={{ color: ok ? '#4ade80' : '#f87171', fontSize: '0.75rem' }}>{ok ? 'Connected' : 'Not configured'}</div>
-        {action}
+        <b>{label}</b>
+        {detail && <small>{detail}</small>}
+        <span className={ok ? 'ok' : 'bad'}>{ok ? 'Connected' : 'Not connected'}</span>
+        {action && <div style={{ marginTop: 4 }}>{action}</div>}
       </div>
     </div>
   )
-}
-
-/* ── Styles ── */
-
-const styles: Record<string, React.CSSProperties> = {
-  page: {
-    minHeight: '100vh',
-    background: '#06070a',
-    color: '#f2f5fa',
-    fontFamily: "'Inter', sans-serif",
-  },
-  centreScreen: {
-    minHeight: '100vh',
-    background: '#06070a',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: '1rem',
-  },
-  authCard: {
-    background: 'rgba(255,255,255,0.042)',
-    border: '1px solid rgba(255,255,255,0.09)',
-    borderRadius: 18,
-    padding: '2.5rem',
-    textAlign: 'center',
-    maxWidth: 420,
-  },
-  header: {
-    background: '#0a0c12',
-    borderBottom: '1px solid rgba(255,255,255,0.09)',
-    padding: '1rem 1.5rem',
-    position: 'sticky',
-    top: 0,
-    zIndex: 50,
-  },
-  headerInner: {
-    maxWidth: 1300,
-    margin: '0 auto',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '1rem',
-    flexWrap: 'wrap',
-  },
-  headerTitle: {
-    fontFamily: "'Space Grotesk', sans-serif",
-    fontSize: '1.25rem',
-    fontWeight: 700,
-    color: '#f2f5fa',
-    margin: 0,
-  },
-  headerSub: {
-    color: '#93a0b4',
-    fontSize: '0.78rem',
-    margin: '0.15rem 0 0',
-  },
-  btnRefresh: {
-    background: 'rgba(255,255,255,0.07)',
-    border: '1px solid rgba(255,255,255,0.12)',
-    borderRadius: 10,
-    color: '#f2f5fa',
-    padding: '0.45rem 1rem',
-    cursor: 'pointer',
-    fontSize: '0.85rem',
-    fontFamily: "'Inter', sans-serif",
-  },
-  main: {
-    maxWidth: 1300,
-    margin: '0 auto',
-    padding: '1.5rem',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '1.25rem',
-  },
-  statsGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-    gap: '1rem',
-  },
-  card: {
-    background: 'rgba(255,255,255,0.042)',
-    border: '1px solid rgba(255,255,255,0.09)',
-    borderRadius: 14,
-    padding: '1.25rem',
-  },
-  statLabel: {
-    color: '#93a0b4',
-    fontSize: '0.78rem',
-    fontWeight: 500,
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
-  },
-  statValue: {
-    fontFamily: "'Space Grotesk', sans-serif",
-    fontSize: '1.9rem',
-    fontWeight: 700,
-    lineHeight: 1.1,
-    marginTop: '0.15rem',
-  },
-  progressTrack: {
-    marginTop: '0.75rem',
-    height: 5,
-    background: 'rgba(255,255,255,0.08)',
-    borderRadius: 99,
-    overflow: 'hidden',
-  },
-  progressBar: {
-    height: '100%',
-    background: 'linear-gradient(90deg, #3b7bff, #6aa6ff)',
-    borderRadius: 99,
-    transition: 'width 0.4s ease',
-  },
-  agentBar: {
-    background: 'rgba(255,255,255,0.042)',
-    border: '1px solid rgba(255,255,255,0.09)',
-    borderRadius: 14,
-    padding: '1rem 1.25rem',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '1rem',
-    flexWrap: 'wrap',
-  },
-  agentStatus: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.6rem',
-  },
-  agentActions: {
-    display: 'flex',
-    gap: '0.5rem',
-    flexWrap: 'wrap',
-  },
-  dot: {
-    width: 10,
-    height: 10,
-    borderRadius: '50%',
-    display: 'inline-block',
-    flexShrink: 0,
-  },
-  btnAction: {
-    background: 'rgba(255,255,255,0.07)',
-    border: '1px solid rgba(255,255,255,0.12)',
-    borderRadius: 10,
-    color: '#f2f5fa',
-    padding: '0.4rem 0.9rem',
-    cursor: 'pointer',
-    fontSize: '0.83rem',
-    fontFamily: "'Inter', sans-serif",
-  },
-  btnPrimary: {
-    background: 'rgba(59,123,255,0.22)',
-    borderColor: 'rgba(59,123,255,0.5)',
-    color: '#6aa6ff',
-  },
-  sourceRow: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: '0.5rem',
-  },
-  sourcePill: {
-    padding: '0.3rem 0.75rem',
-    borderRadius: 99,
-    fontSize: '0.8rem',
-    fontWeight: 500,
-  },
-  notice: {
-    padding: '0.75rem 1.1rem',
-    borderRadius: 10,
-    border: '1px solid',
-    background: 'rgba(255,255,255,0.03)',
-    fontSize: '0.88rem',
-  },
-  filterRow: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: '0.75rem 1.5rem',
-    alignItems: 'center',
-  },
-  filterGroup: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.35rem',
-    flexWrap: 'wrap',
-  },
-  filterLabel: {
-    color: '#93a0b4',
-    fontSize: '0.8rem',
-    marginRight: '0.25rem',
-  },
-  filterTab: {
-    background: 'transparent',
-    border: '1px solid rgba(255,255,255,0.1)',
-    borderRadius: 8,
-    color: '#93a0b4',
-    padding: '0.3rem 0.7rem',
-    cursor: 'pointer',
-    fontSize: '0.8rem',
-    fontFamily: "'Inter', sans-serif",
-    transition: 'all 0.15s',
-  },
-  filterTabActive: {
-    background: 'rgba(59,123,255,0.18)',
-    borderColor: 'rgba(59,123,255,0.5)',
-    color: '#6aa6ff',
-  },
-  table: {
-    width: '100%',
-    borderCollapse: 'collapse',
-    fontSize: '0.85rem',
-  },
-  th: {
-    color: '#93a0b4',
-    fontWeight: 600,
-    fontSize: '0.75rem',
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
-    padding: '0.6rem 0.75rem',
-    textAlign: 'left',
-    borderBottom: '1px solid rgba(255,255,255,0.08)',
-    whiteSpace: 'nowrap',
-  },
-  tr: {
-    borderBottom: '1px solid rgba(255,255,255,0.05)',
-  },
-  td: {
-    padding: '0.75rem',
-    verticalAlign: 'middle',
-    color: '#f2f5fa',
-  },
-  jobTitle: {
-    fontWeight: 600,
-    fontSize: '0.88rem',
-    color: '#f2f5fa',
-  },
-  jobCompany: {
-    color: '#93a0b4',
-    fontSize: '0.78rem',
-    marginTop: '0.15rem',
-  },
-  badge: {
-    display: 'inline-block',
-    padding: '0.2rem 0.55rem',
-    borderRadius: 6,
-    fontSize: '0.75rem',
-    fontWeight: 600,
-    whiteSpace: 'nowrap',
-  },
-  emptyState: {
-    textAlign: 'center',
-    padding: '3rem 1rem',
-    color: '#93a0b4',
-  },
-  actionBtn: {
-    background: 'rgba(59,123,255,0.18)',
-    border: '1px solid rgba(59,123,255,0.4)',
-    borderRadius: 7,
-    color: '#6aa6ff',
-    padding: '0.3rem 0.65rem',
-    fontSize: '0.78rem',
-    fontWeight: 600,
-    textDecoration: 'none',
-    cursor: 'pointer',
-    whiteSpace: 'nowrap',
-  },
-  actionBtnGhost: {
-    background: 'transparent',
-    border: '1px solid rgba(255,255,255,0.1)',
-    borderRadius: 7,
-    color: '#93a0b4',
-    padding: '0.3rem 0.65rem',
-    fontSize: '0.78rem',
-    fontWeight: 600,
-    textDecoration: 'none',
-    cursor: 'pointer',
-    whiteSpace: 'nowrap',
-  },
-  sectionTitle: {
-    fontFamily: "'Space Grotesk', sans-serif",
-    fontSize: '1rem',
-    fontWeight: 700,
-    color: '#f2f5fa',
-    margin: '0 0 1rem',
-  },
-  integrationsGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-    gap: '0.75rem',
-  },
-  integrationItem: {
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: '0.6rem',
-    background: 'rgba(255,255,255,0.03)',
-    border: '1px solid rgba(255,255,255,0.07)',
-    borderRadius: 10,
-    padding: '0.75rem',
-  },
 }

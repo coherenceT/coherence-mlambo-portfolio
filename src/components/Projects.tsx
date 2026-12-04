@@ -32,7 +32,7 @@ export default function Projects() {
         <Reveal className="section-head">
           <p className="eyebrow">Projects</p>
           <h2 className="section-title">
-            {projects.length} live client websites
+            {projects.length} live builds
           </h2>
           <p className="section-sub">
             Every project below is a real build from my GitHub, deployed to Cloudflare. Click any

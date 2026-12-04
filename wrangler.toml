@@ -16,25 +16,28 @@ binding = "DB"
 database_name = "portfolio-messages"
 database_id = "32d87227-467d-4f12-841c-a8a15b6a1912"
 
-# Recruitment agent database.
+# Agency Operating System database (the D1 database formerly used by the
+# recruitment engine; its tables are untouched and simply no longer read).
 [[d1_databases]]
 binding = "RECRUITMENT_DB"
 database_name = "recruitment-agent"
 database_id = "5059abd3-3c70-422a-9a8e-ff92719b87e4"
 migrations_dir = "migrations"
 
-# Cloudflare Workers AI for job-to-CV matching.
+# Cloudflare Workers AI — used by the Business Intelligence Assistant and drafting.
 [ai]
 binding = "AI"
 
-# Environment variables for automated application dispatch
+# Agency configuration. Credentials live in Worker secrets, never here.
 [vars]
-APPLICATION_SENDING_ENABLED = "true"
-APPLICATIONS_AUTHORIZED = "true"
+AGENCY_NAME = "Mlambo I.T. Solutions"
+AGENCY_WEBSITE = "https://mlamboitsolutions.netlify.app/"
 
-# Cron triggers (free plan: up to 5 crons)
-# Daily job discovery: 06:00 UTC = 08:00 SAST
-# Daily report:       16:00 UTC = 18:00 SAST
-# Weekly report:      16:30 UTC Sunday = 18:30 SAST Sunday
+# Cron triggers (free plan: up to 5 crons). Worker crons are UTC; SAST is UTC+2.
+# Hourly outreach sequence:  every hour
+# Daily briefing 09:00 SAST: 07:00 UTC
+# Daily briefing 16:00 SAST: 14:00 UTC
+# Daily briefing 21:00 SAST: 19:00 UTC
+# Weekly summary Monday:     05:00 UTC = 07:00 SAST Monday
 [triggers]
-crons = ["0 6 * * *", "0 16 * * *", "30 16 * * SUN"]
+crons = ["0 * * * *", "0 7,14,19 * * *", "0 5 * * 1"]

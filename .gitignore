@@ -8,6 +8,13 @@ dist
 
 # local verification screenshots
 preview-*.png
+dashboard-preview.png
+
+# local data exports (prospect and lead lists)
+*.csv
+
+# TypeScript incremental build state
+tsconfig.tsbuildinfo
 
 # zips and local caches
 *.zip

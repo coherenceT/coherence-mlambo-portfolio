@@ -1,0 +1,1 @@
+ALTER TABLE recruitment_reports ADD COLUMN sent_via_telegram INTEGER NOT NULL DEFAULT 0;

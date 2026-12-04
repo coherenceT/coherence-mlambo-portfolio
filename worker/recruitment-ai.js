@@ -54,13 +54,55 @@ const parseJson = (value) => {
     rationale: 'Evaluated via Workers AI'
   }
 }
+// Local, deterministic fallback used when Workers AI cannot answer.
+// It never invents anything: it only reads the listing text.
+const ELIGIBLE_MARKERS = /south africa|worldwide|anywhere|global|emea|africa|remote \(worldwide\)|open to all|home.?based|work from anywhere|fully remote|remote.?first|location.?independent|distributed team|no location restriction/i
+const BLOCKED_MARKERS = /usa only|us only|united states only|american citizen|must reside in|authori[sz]ed to work in the (us|uk|eu)|eu residents only/i
+
+// Titles that ask for more than 0-2 years. The candidate is a second-year student:
+// these are never shortlisted for application, whatever the stack overlap.
+const SENIOR_TITLE = /\b(senior|sr\.?|staff|principal|lead|architect|manager|director|head of|vp|vice president|iii|iv|expert)\b/i
+
+// Titles that are not a software / web / mobile / QA / IT support role. A high score on
+// such a listing is a scoring mistake, not an opportunity, so it is never shortlisted.
+const NON_TECH_TITLE = /\b(sales|telephone|telesales|vertrieb|telefonvertrieb|outbound|appointment setter|setter|recruit|talent|hr|human resources|people ops|organisational development|organizational development|marketing|seo|content|copywrit|social media|account|finance|accounting|bookkeep|legal|counsel|nurse|nursing|clinical|therap|teacher|tutor|translat|transcri|voice|audio|annotat|data entry|moderator|support agent|call cent|administrat|office assistant|assistant|receptionist|driver|warehouse|manufacturing|operator|engineer.*mechanical|mechanical|electrical|civil|construction|chef|cleaner|security guard|warehouse)\b/i
+// Where a listing's location is written in a language other than English.
+const NON_ENGLISH_PLACE = /homeoffice|télétravail|teletravail|travail à distance|remoto|telearbeit|zdalnie|praca zdalna|remoto|da remoto|thuiswerk/i
+
+function heuristicAssessment(job) {
+  // Only the opening of a long listing is about the role and where it is done; the rest is
+  // boilerplate about the company, and it is full of country names that would mislead.
+  const text = `${job.location || ''} ${String(job.description || '').slice(0, 1200)}`
+  // The location line is the employer's own answer about where the role is done. When it
+  // is plainly open, a country name buried in the listing body must not override it.
+  const placeOpen = /worldwide|anywhere|global|emea|africa|south africa/i.test(String(job.location || ''))
+  let eligibility = 'review_required'
+  if (!placeOpen && BLOCKED_MARKERS.test(text)) eligibility = 'ineligible'
+  else if (placeOpen || ELIGIBLE_MARKERS.test(text)) eligibility = 'likely_eligible'
+  return {
+    score: null,
+    eligibility,
+    matched_skills: [],
+    rationale: 'Workers AI unavailable — eligibility read from the listing text only; score left to the discovery ranking.',
+  }
+}
+
 export async function matchJobs(db, env) {
   if (!env.AI) throw new Error('Workers AI binding is not configured. Add [ai] binding = "AI" in Wrangler and enable Workers AI.')
-  const pending = await db.prepare("SELECT id, title, company, location, market, description FROM recruitment_jobs WHERE status = 'discovered' ORDER BY discovered_at DESC LIMIT 50").all()
+  // Score anything not yet assessed. Already-scored rows are left alone: re-scoring a
+  // shortlisted role can lower its score below the draft threshold and silently block an
+  // application that was previously eligible.
+  const pending = await db.prepare(`SELECT j.id, j.title, j.company, j.location, j.market, j.description
+    FROM recruitment_jobs j
+    LEFT JOIN recruitment_applications a ON a.job_id = j.id
+    WHERE j.match_score = 0
+       OR (j.status = 'not_suitable' AND a.id IS NULL AND j.match_score < 60)
+    ORDER BY j.discovered_at DESC LIMIT 60`).all()
   const jobs = pending.results || []
   let matched = 0
   for (const job of jobs) {
     let result
+    let assessment
     try {
       result = await env.AI.run('@cf/meta/llama-3.2-3b-instruct', {
         messages: [
@@ -93,6 +135,7 @@ Return ONLY valid JSON with keys:
         max_tokens: 450,
       })
     } catch {
+      try {
       result = await env.AI.run('@cf/meta/llama-3-8b-instruct', {
         messages: [
           { role: 'system', content: 'Assess candidate fit for junior developer / IT support role in South Africa. Return JSON with score (0-100), eligibility (likely_eligible, review_required, ineligible), matched_skills (array), rationale (string).' },
@@ -100,13 +143,50 @@ Return ONLY valid JSON with keys:
         ],
         max_tokens: 350,
       })
+      } catch (err) {
+        assessment = heuristicAssessment(job)
+        result = null
+      }
     }
-    const assessment = parseJson(result.response || result.output || result)
-    const score = Math.max(0, Math.min(100, Math.round(Number(assessment.score) || 0)))
-    const eligibility = ['likely_eligible', 'review_required', 'ineligible', 'unknown'].includes(assessment.eligibility) ? assessment.eligibility : 'unknown'
-    const status = eligibility === 'ineligible' ? 'not_suitable' : score >= 65 ? 'shortlisted' : 'discovered'
+    if (!assessment) assessment = parseJson(result.response ?? result.output ?? result)
+    if (assessment.score == null || assessment.score === '') assessment = { ...heuristicAssessment(job), ...assessment }
+    const aiScore = Number(assessment.score)
+    const score = Number.isFinite(aiScore) && aiScore > 0 ? Math.max(0, Math.min(100, Math.round(aiScore))) : 0
+    // A model that cannot see the employer's work-authorisation line will answer
+    // review_required by default; that must not be the last word. The listing text is
+    // checked as well, and a location that is plainly open or plainly closed wins.
+    const modelEligibility = ['likely_eligible', 'review_required', 'ineligible', 'unknown'].includes(assessment.eligibility) ? assessment.eligibility : 'unknown'
+    const readEligibility = heuristicAssessment(job).eligibility
+    let eligibility = modelEligibility === 'review_required' || modelEligibility === 'unknown'
+      ? (readEligibility !== 'review_required' ? readEligibility : modelEligibility)
+      : modelEligibility
+    // A named country or city outside South Africa, with no worldwide/EMEA opening in the
+    // same line, is a location the candidate cannot take. This check only ever narrows.
+    const place = String(job.location || '')
+    const BLOCKED_PLACE = /united states|\busa\b|\bu\.s\.|canada|americas|apac|india|australia|singapore|japan|brazil|mexico|poland|germany|france|spain|italy|netherlands|ireland|israel|ontario|california|new york|texas|boston|denver|chicago|seattle|san francisco|austin|toronto|dublin|paris|berlin|munich|london|bangalore|tokyo|sydney|bucharest/i
+    // "Home based - Worldwide" is open; "Home Based - Americas" is not. A home-based
+    // line only counts as open when it also says worldwide/EMEA/Africa.
+    const OPEN_PLACE = /worldwide|anywhere|global|emea|africa|south africa/i
+    if (BLOCKED_PLACE.test(place) && !OPEN_PLACE.test(place)) eligibility = 'ineligible'
+    // The location line is the employer's own statement. When it is plainly open, the
+    // candidate can be considered, whatever the model assumed about authorisation; the
+    // application still goes through the normal gates before anything is sent.
+    if (OPEN_PLACE.test(place) && !/ineligible/.test(readEligibility)) eligibility = 'likely_eligible'
+    // A location line written in another language is not a location this pipeline can
+    // read, so the role waits for a human instead of being called eligible.
+    if (NON_ENGLISH_PLACE.test(place)) eligibility = 'review_required'
+    // Never downgrade a role that has already been worked on (application drafted/sent).
+    const current = await db.prepare('SELECT status FROM recruitment_jobs WHERE id = ?').bind(job.id).first()
+    const lockedStatus = ['ready', 'applying', 'applied', 'submitted', 'confirmed', 'interview', 'rejected', 'closed'].includes(current?.status)
+    const effectiveScore = score > 0 ? score : (current?.match_score || 0)
+    // A senior/lead title is never a junior application, even with a perfect stack match.
+    const tooSenior = SENIOR_TITLE.test(job.title || '') || NON_TECH_TITLE.test(job.title || '')
+    const status = lockedStatus
+      ? current.status
+      : (eligibility === 'ineligible' || tooSenior) ? 'not_suitable'
+      : effectiveScore >= 60 ? 'shortlisted' : 'discovered'
     await db.prepare("UPDATE recruitment_jobs SET match_score = ?, match_reason = ?, matched_skills = ?, eligibility_status = ?, status = ? WHERE id = ?")
-      .bind(score, String(assessment.rationale || '').slice(0, 500), JSON.stringify(Array.isArray(assessment.matched_skills) ? assessment.matched_skills.slice(0, 20) : []), eligibility, status, job.id).run()
+      .bind(effectiveScore, String(assessment.rationale || '').slice(0, 500), JSON.stringify(Array.isArray(assessment.matched_skills) ? assessment.matched_skills.slice(0, 20) : []), eligibility, status, job.id).run()
     matched++
   }
   return { matched, considered: jobs.length }

@@ -82,6 +82,7 @@ export const projects: Project[] = [
       'Server-enforced stage transitions, audit trail, role checks',
       'D1 migrations and 16 integration tests over the real handler',
     ],
+    live: 'https://mlambo-talent.st10448252.workers.dev',
   },
   {
     slug: 'jay-and-co',
