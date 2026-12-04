@@ -2082,3 +2082,43 @@ button {
 .recruitment-job-score { display:flex; flex-direction:column; align-items:flex-end; flex-shrink:0; }
 .recruitment-job-score strong { color:var(--accent-2); font:600 1.25rem var(--font-display); }
 @media(max-width:560px){.recruitment-panel-head { align-items:flex-start; flex-direction:column; }.recruitment-job { align-items:flex-start; }.recruitment-job-score { padding-top:4px; }}
+
+/* ---------- stack strip ---------- */
+
+.stack-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 30px;
+}
+
+.stack-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.stack-item img {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+.lang-flag {
+  margin-right: 8px;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.company-links {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}

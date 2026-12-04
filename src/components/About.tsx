@@ -1,6 +1,6 @@
 import { profile } from '../data/profile'
 import Reveal from './Reveal'
-import { ArrowUpRight, MapPin, Building } from './Icons'
+import { ArrowUpRight, MapPin, Building, Play } from './Icons'
 
 export default function About() {
   const c = profile.company
@@ -74,7 +74,12 @@ export default function About() {
               {profile.languages.map((l) => (
                 <div className="lang" key={l.name}>
                   <div className="lang-top">
-                    <strong>{l.name}</strong>
+                    <strong>
+                      <span className="lang-flag" aria-hidden="true">
+                        {l.flag}
+                      </span>
+                      {l.name}
+                    </strong>
                     <span>{l.level}</span>
                   </div>
                   <div className="lang-bar">
@@ -112,9 +117,18 @@ export default function About() {
               ))}
             </div>
           </div>
-          <div>
+          <div className="company-links">
             <a className="btn btn--ghost" href={c.url} target="_blank" rel="noreferrer noopener">
               <Building width={16} height={16} /> Visit {c.name}
+              <ArrowUpRight width={15} height={15} />
+            </a>
+            <a
+              className="btn btn--ghost"
+              href={profile.pavago.url}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              <Play width={15} height={15} /> {profile.pavago.label}
               <ArrowUpRight width={15} height={15} />
             </a>
           </div>

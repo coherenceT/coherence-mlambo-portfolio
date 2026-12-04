@@ -138,6 +138,13 @@ export const Building = (p: P) => (
   </svg>
 )
 
+export const Play = (p: P) => (
+  <svg {...base} {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M10 8.5v7l6-3.5-6-3.5Z" />
+  </svg>
+)
+
 export const Cap = (p: P) => (
   <svg {...base} {...p}>
     <path d="M2.5 9 12 4.5 21.5 9 12 13.5 2.5 9Z" />

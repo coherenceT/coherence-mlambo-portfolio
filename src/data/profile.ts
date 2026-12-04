@@ -14,9 +14,13 @@ export const profile = {
   linkedin: 'https://www.linkedin.com/in/tasimba-mlambo-1852502a2/',
   cv: '/Coherence-Mlambo-CV.pdf',
   languages: [
-    { name: 'English', level: 'Fluent', value: 100 },
-    { name: 'isiZulu', level: 'Basic proficiency', value: 40 },
+    { name: 'English', level: 'Fluent', value: 100, flag: '🇬🇧' },
+    { name: 'isiZulu', level: 'Basic proficiency', value: 40, flag: '🇿🇦' },
   ],
+  pavago: {
+    label: 'Pavago video profile',
+    url: 'https://youtu.be/8hkMi00cF3s?si=1T9_PIFzM6QetWAJ',
+  },
   strengths: [
     {
       title: 'Client communication',

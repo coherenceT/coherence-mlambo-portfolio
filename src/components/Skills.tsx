@@ -1,6 +1,18 @@
 import Reveal from './Reveal'
 import { Code, Mobile, Server, Palette } from './Icons'
 
+const stackIcons = [
+  { name: 'HTML5', src: '/icons/html5.svg' },
+  { name: 'CSS', src: '/icons/css.svg' },
+  { name: 'JavaScript', src: '/icons/javascript.svg' },
+  { name: 'TypeScript', src: '/icons/typescript.svg' },
+  { name: 'React', src: '/icons/react.svg' },
+  { name: 'Python', src: '/icons/python.svg' },
+  { name: 'C# / .NET', src: '/icons/dotnet.svg' },
+  { name: 'Cloudflare', src: '/icons/cloudflare.svg' },
+  { name: 'SQL / D1', src: '/icons/sqlite.svg' },
+]
+
 const groups = [
   {
     icon: Code,
@@ -39,6 +51,15 @@ export default function Skills() {
             The tools I reach for when a client needs a site that loads fast, looks considered and
             does not fall over when it gets busy.
           </p>
+        </Reveal>
+
+        <Reveal className="stack-strip" delay={40}>
+          {stackIcons.map((s) => (
+            <div className="stack-item" key={s.name}>
+              <img src={s.src} alt="" aria-hidden="true" width={26} height={26} loading="lazy" />
+              <span>{s.name}</span>
+            </div>
+          ))}
         </Reveal>
 
         <div className="skills-grid">
