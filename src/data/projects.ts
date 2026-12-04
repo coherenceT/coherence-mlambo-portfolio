@@ -66,6 +66,24 @@ export const projects: Project[] = [
     ],
   },
   {
+    slug: 'mlambo-talent',
+    repo: 'mlambo-talent',
+    name: 'Mlambo Talent',
+    client: 'Mlambo I.T. Solutions — in-house product',
+    category: 'Business',
+    year: 2026,
+    stack: ['TypeScript', 'Cloudflare Workers', 'D1', 'React'],
+    summary:
+      'A recruitment product: a public careers board where candidates apply, and a hiring workspace where recruiters run the pipeline, leave notes and read the reports.',
+    detail:
+      'A TypeScript Worker serves both the API and the React build, with D1 behind it and SQL migrations that also run the tests. Pipeline rules live on the server: an application can only move forward through applied, screening, interview and offer, or out into rejected, and the API refuses a jump that skips a stage. Passwords are PBKDF2-SHA256 through Web Crypto, sessions are random tokens in D1, and every sign-in, stage change and note lands in an audit log that only an Admin can read. The suite drives the Worker’s real fetch handler against an in-memory SQLite stand-in of D1, which is how an unauthenticated staff route was caught before it shipped.',
+    highlights: [
+      'Public careers board and staff pipeline in one Worker',
+      'Server-enforced stage transitions, audit trail, role checks',
+      'D1 migrations and 16 integration tests over the real handler',
+    ],
+  },
+  {
     slug: 'jay-and-co',
     repo: 'JayandCo',
     name: 'Jay & Co Jewelers',
