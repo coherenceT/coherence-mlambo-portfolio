@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Coherence Tasimba Mlambo — Mid-Level Full-Stack &amp; Mobile Developer</title>
+    <style>
+      :root {
+        --navy: #0a1138;
+        --accent: #3e9edf;
+        --ink: #14192b;
+        --muted: #5b6480;
+        --line: #dfe4ef;
+      }
+      * { box-sizing: border-box; }
+      html { background: #eef1f7; }
+      body {
+        margin: 0;
+        padding: 24px;
+        color: var(--ink);
+        background: #eef1f7;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-size: 11px;
+        line-height: 1.33;
+      }
+      .sheet {
+        width: 210mm;
+        margin: 0 auto;
+        padding: 12mm 14mm;
+        background: #fff;
+        box-shadow: 0 18px 50px rgba(10, 17, 56, 0.16);
+      }
+      h1 { font-size: 25px; letter-spacing: -0.02em; margin: 0; color: var(--navy); }
+      h2 {
+        font-size: 10px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin: 11px 0 5px;
+        padding-bottom: 4px;
+        border-bottom: 1px solid var(--line);
+      }
+      p { margin: 0 0 6px; }
+      ul { margin: 0; padding-left: 15px; }
+      li { margin-bottom: 2px; }
+      a { color: inherit; text-decoration: none; }
+
+      .role {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--navy);
+        letter-spacing: 0.01em;
+        margin-top: 2px;
+      }
+      .contact {
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 11px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+      }
+      .contact span::after { content: ' · '; color: #b9c1d3; }
+      .contact span:last-child::after { content: ''; }
+      .summary { color: #2c3448; }
+
+      .skills { display: grid; grid-template-columns: 22mm 1fr; gap: 5px 10px; }
+      .skills dt { font-weight: 700; font-size: 11px; color: var(--navy); }
+      .skills dd { margin: 0; font-size: 10.8px; }
+
+      .project { margin-bottom: 5px; }
+      .project-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+      .project-name { font-weight: 700; color: var(--navy); }
+      .stack { font-size: 10px; color: var(--muted); text-align: right; white-space: nowrap; }
+      .project p { margin: 1px 0 0; font-size: 10.8px; color: #2c3448; }
+
+      .job-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+      .job-title { font-weight: 700; color: var(--navy); }
+      .job-org { color: var(--muted); font-weight: 500; }
+      .period { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+
+      .entry { margin-bottom: 5px; }
+      .entry strong { color: var(--navy); }
+      .entry small { color: var(--muted); font-size: 11px; }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; font-size: 10.8px; }
+      .foot { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 10px; color: var(--muted); }
+
+      @page { size: A4; margin: 10mm 12mm; }
+      @media print {
+        html, body { background: #fff; padding: 0; margin: 0; }
+        .sheet { width: auto; margin: 0; padding: 0; box-shadow: none; }
+        h2 { margin-top: 9px; margin-bottom: 5px; }
+        ul { padding-left: 13px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="sheet">
+      <header>
+        <h1>Coherence Tasimba Mlambo</h1>
+        <p class="role">Mid-Level Full-Stack Engineer &amp; Mobile Developer</p>
+        <div class="contact">
+          <span>Pietermaritzburg, South Africa</span>
+          <span>+27 61 483 7443</span>
+          <span>mlamboitbrothers@gmail.com</span>
+          <span>github.com/coherenceT</span>
+          <span>linkedin.com/in/tasimba-mlambo-1852502a2</span>
+          <span>coherence-mlambo.st10448252.workers.dev</span>
+        </div>
+      </header>
+
+      <h2>Profile</h2>
+      <p class="summary">
+        Mid-level full-stack and mobile developer with three years of client delivery through
+        Mlambo I.T. Solutions, the registered technology company I operate. I design, build and
+        deploy web platforms and mobile applications — React and TypeScript on the front end,
+        TypeScript Workers or ASP.NET Core on the server, SQL behind it — and I own each project
+        from brief to launch and support. Currently in my second year of the BCAD at Emeris. Four
+        in-house products are live, each with authentication, server-side rules, migrations and
+        integration tests over the real request handler — alongside a dozen client websites.
+      </p>
+
+      <h2>Core skills</h2>
+      <dl class="skills">
+        <dt>Frontend</dt>
+        <dd>React 19, TypeScript, Vite, HTML/CSS, responsive and accessible interfaces</dd>
+        <dt>Backend</dt>
+        <dd>TypeScript on Cloudflare Workers, C# / ASP.NET Core minimal APIs, Python / FastAPI, REST design, JWT sessions, role-based access</dd>
+        <dt>Data</dt>
+        <dd>Cloudflare D1 (SQLite), SQL Server, PostgreSQL, EF Core, SQL migrations, seeded fixtures</dd>
+        <dt>Platform</dt>
+        <dd>Cloudflare Workers and Pages, Wrangler, Git/GitHub, Vite build pipelines</dd>
+        <dt>Practice</dt>
+        <dd>Server-side validation, audit trails, integration testing (Vitest, xUnit), technical documentation</dd>
+      </dl>
+
+      <h2>Selected projects</h2>
+
+      <div class="project">
+        <div class="project-head">
+          <span class="project-name">Mlambo Business OS — multi-tenant invoicing and CRM</span>
+          <span class="stack">Python · FastAPI · Workers · D1</span>
+        </div>
+        <p>
+          FastAPI running as a Python Worker on Cloudflare with D1 behind a repository layer of
+          prepared statements, so every query is tenant-scoped. Invoice numbers are issued
+          atomically per tenant, totals are calculated on the server, and the dashboard reads live
+          aggregates rather than cached numbers.
+        </p>
+      </div>
+
+      <div class="project">
+        <div class="project-head">
+          <span class="project-name">Mlambo Enterprise — ERP for a technology reseller</span>
+          <span class="stack">C# · ASP.NET Core · EF Core · SQL Server · React</span>
+        </div>
+        <p>
+          People and leave, inventory with stock movements, customers, invoicing with payments,
+          reporting and an audited admin area. JWT authentication with Owner, Administrator and
+          Employee policies enforced server-side; stock levels and invoice totals are recalculated
+          from movement and payment rows rather than trusted from the client.
+        </p>
+      </div>
+
+      <div class="project">
+        <div class="project-head">
+          <span class="project-name">Mlambo Talent — recruitment board and applicant tracking</span>
+          <span class="stack">TypeScript · Workers · D1 · React</span>
+        </div>
+        <p>
+          A public careers board where candidates apply, and a hiring workspace with pipeline
+          stages, ratings and notes. Stage rules live on the server — an application can only move
+          forward or out to rejected, and a skipped stage is refused. PBKDF2 passwords through Web
+          Crypto, sessions in D1, an admin-only audit log and 16 integration tests.
+        </p>
+      </div>
+
+      <div class="project">
+        <div class="project-head">
+          <span class="project-name">Mlambo Desk — client support desk and help centre</span>
+          <span class="stack">TypeScript · Workers · D1 · React</span>
+        </div>
+        <p>
+          A public help centre with ticket intake and reference tracking, plus an agent workspace
+          with filters, assignment, internal notes and reports. Each ticket copies its
+          first-response and resolution targets from the priority policy at creation, and breach
+          state is computed on read; only a customer-visible reply counts as the first response.
+          25 integration tests cover the SLA, transition and visibility rules.
+        </p>
+      </div>
+
+      <h2>Experience</h2>
+      <div class="job-head">
+        <span class="job-title">Freelance Mid-Level Full-Stack &amp; Mobile Developer</span>
+        <span class="period">2023 — Present</span>
+      </div>
+      <p class="job-org" style="margin-bottom: 4px">Mlambo I.T. Solutions · Remote</p>
+      <ul>
+        <li>
+          Design, build and deploy websites, web applications and mobile-first products for South
+          African businesses in retail, logistics, automotive, education and property — working
+          directly with each client from brief to launch, then staying on for support.
+        </li>
+        <li>
+          Own the whole build: data model and migrations, the API with its validation and role
+          rules, the interface, and the deployment on Cloudflare.
+        </li>
+        <li>
+          Run the client relationship — scope, estimates, progress updates and handover — so each
+          client can update their own content after launch.
+        </li>
+        <li>
+          Fixed two production failures on a live platform: a serialisation error from a dropped
+          column default, and a login that exceeded the Worker CPU budget because password hashing
+          ran 210,000 pure-Python rounds.
+        </li>
+      </ul>
+
+      <h2>Education</h2>
+      <div class="two">
+        <div class="entry">
+          <strong>IIE Bachelor of Computer and Information Sciences in Application Development</strong>
+          <br /><small>Emeris · 2025 — present, second year</small>
+        </div>
+        <div class="entry">
+          <strong>Higher Certificate in Mobile Application and Web Development</strong>
+          <br /><small>Varsity College, Pietermaritzburg · 2024</small>
+        </div>
+        <div class="entry">
+          <strong>National Senior Certificate</strong>
+          <br /><small>Linpark High School, Pietermaritzburg · 2023</small>
+        </div>
+      </div>
+
+      <h2>Additional</h2>
+      <div class="two">
+        <div class="entry"><strong>Languages</strong><br /><small>English (fluent), isiZulu (basic)</small></div>
+        <div class="entry"><strong>Availability</strong><br /><small>Open to remote, hybrid or on-site roles</small></div>
+        <div class="entry"><strong>References</strong><br /><small>Available on request</small></div>
+      </div>
+
+    </main>
+  </body>
+</html>
