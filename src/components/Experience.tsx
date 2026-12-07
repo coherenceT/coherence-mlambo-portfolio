@@ -2,7 +2,7 @@ import Reveal from './Reveal'
 
 const roles = [
   {
-    title: 'Freelance Web & App Developer',
+    title: 'Freelance Mid-Level Full-Stack & Mobile Developer',
     org: 'Mlambo I.T. Solutions',
     period: '2023 — Present',
     points:
