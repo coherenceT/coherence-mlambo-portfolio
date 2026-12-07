@@ -85,6 +85,25 @@ export const projects: Project[] = [
     live: 'https://mlambo-talent.st10448252.workers.dev',
   },
   {
+    slug: 'mlambo-desk',
+    repo: 'mlambo-desk',
+    name: 'Mlambo Desk',
+    client: 'Mlambo I.T. Solutions — in-house product',
+    category: 'Business',
+    year: 2026,
+    stack: ['TypeScript', 'Cloudflare Workers', 'D1', 'React'],
+    summary:
+      'A client support desk: a public help centre where customers read guides, open tickets and track them by reference, and an agent workspace that works the queue against SLA clocks.',
+    detail:
+      'Each ticket copies its first-response and resolution due dates from the SLA policy for its priority the moment it is created, so changing a policy never rewrites history; whether a clock was met is compared on read, which means an overdue ticket cannot hide behind a stale flag. Only a customer-visible reply counts as the first response — an internal note is not an answer, and that distinction is what makes the compliance report honest. Status moves follow the work (new, open, waiting on customer, resolved, closed) with reopening allowed and a jump straight from new to resolved refused, while a customer reply pulls a ticket back into the queue. Customers track a ticket with its reference and the email on it, and internal notes are filtered out in SQL rather than in the browser. The suite drives the Worker’s real fetch handler against an in-memory D1 built from the same migrations, covering SLA stamping, breach detection, transition refusals, role limits on assignment and publishing, and the closed-ticket reply guard.',
+    highlights: [
+      'Public help centre, ticket intake and reference tracking',
+      'SLA clocks copied at creation, breach state computed on read',
+      'D1 migrations and 25 integration tests over the real handler',
+    ],
+    live: 'https://mlambo-desk.st10448252.workers.dev',
+  },
+  {
     slug: 'jay-and-co',
     repo: 'JayandCo',
     name: 'Jay & Co Jewelers',
