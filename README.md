@@ -9,7 +9,7 @@
 ## 👤 Profile Overview
 
 - **Full Name:** Coherence Tasimba Mlambo
-- **Role:** Full-Stack Developer & Mobile App Developer
+- **Role:** Mid-Level Full-Stack Engineer & Mobile Developer
 - **Company:** Founder of **Mlambo I.T. Solutions** (Technology & Digital Solutions)
 - **Company Site:** [https://mlamboitsolutions.netlify.app](https://mlamboitsolutions.netlify.app)
 - **Location:** Pietermaritzburg, KwaZulu-Natal, South Africa (Open to international & remote roles)

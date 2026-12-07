@@ -31,7 +31,7 @@ export default function Nav() {
             <Logo size={38} />
             <span className="brand-text">
               Coherence Mlambo
-              <small>Full-Stack &amp; Mobile Developer</small>
+              <small>Mid-Level Full-Stack &amp; Mobile Developer</small>
             </span>
           </Link>
 

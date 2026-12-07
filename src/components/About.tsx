@@ -12,7 +12,7 @@ export default function About() {
           <Reveal className="portrait-frame">
             <img
               src="/images/portrait.jpg"
-              alt="Coherence Tasimba Mlambo, full-stack and mobile app developer"
+              alt="Coherence Tasimba Mlambo, mid-level full-stack engineer and mobile developer"
               loading="lazy"
             />
             <div className="portrait-tag">
@@ -31,8 +31,8 @@ export default function About() {
               A developer, not a template.
             </h2>
             <p>
-              I am <strong>Coherence Tasimba Mlambo</strong>, a full-stack and mobile application
-              developer from Pietermaritzburg, South Africa. I am currently in my second year of the{' '}
+              I am <strong>Coherence Tasimba Mlambo</strong>, a mid-level full-stack engineer and
+              mobile developer from Pietermaritzburg, South Africa. I am currently in my second year of the{' '}
               <strong>IIE Bachelor of Computer and Information Sciences in Application Development</strong>{' '}
               at Emeris, after completing a Higher Certificate in Mobile Application and Web
               Development at Varsity College.

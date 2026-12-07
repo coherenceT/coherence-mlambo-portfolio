@@ -2,7 +2,7 @@ export const profile = {
   name: 'Coherence Tasimba Mlambo',
   shortName: 'Coherence Mlambo',
   initials: 'CM',
-  role: 'Full-Stack Developer & Mobile App Developer',
+  role: 'Mid-Level Full-Stack Engineer & Mobile Developer',
   tagline:
     'I design and build web platforms, mobile applications and digital products that businesses actually run on.',
   location: 'Pietermaritzburg, South Africa',

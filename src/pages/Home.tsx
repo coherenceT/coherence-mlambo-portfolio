@@ -10,7 +10,7 @@ import Contact from '../components/Contact'
 
 export default function Home() {
   useEffect(() => {
-    document.title = 'Coherence Tasimba Mlambo — Full-Stack & Mobile Developer'
+    document.title = 'Coherence Tasimba Mlambo — Mid-Level Full-Stack & Mobile Developer'
   }, [])
 
   return (

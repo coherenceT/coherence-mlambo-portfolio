@@ -22,9 +22,9 @@ export default function Hero() {
           </h1>
 
           <div className="hero-tags">
-            <span className="hero-tag-item">Full-Stack Developer</span>
+            <span className="hero-tag-item">Mid-Level Full-Stack Engineer</span>
             <span className="hero-tag-dot">/</span>
-            <span className="hero-tag-item">Mobile App Developer</span>
+            <span className="hero-tag-item">Mid-Level Mobile Developer</span>
             <span className="hero-tag-dot">/</span>
             <span className="hero-tag-item">Mlambo I.T. Solutions</span>
           </div>
@@ -84,7 +84,7 @@ export default function Hero() {
           <div className="hud-portrait-container">
             <img
               src="/images/portrait.jpg"
-              alt="Coherence Tasimba Mlambo, Full-Stack and Mobile App Developer"
+              alt="Coherence Tasimba Mlambo, mid-level full-stack engineer and mobile developer"
               className="hud-portrait-img"
               width={600}
               height={800}
